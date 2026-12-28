@@ -1,0 +1,4 @@
+[package]
+name = "hf_net"
+version.workspace = true
+edition.workspace = true

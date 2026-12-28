@@ -1,0 +1,4 @@
+[package]
+name = "hf_ai"
+version.workspace = true
+edition.workspace = true

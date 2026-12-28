@@ -1,0 +1,4 @@
+[package]
+name = "hf_mapgen"
+version.workspace = true
+edition.workspace = true

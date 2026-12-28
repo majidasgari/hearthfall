@@ -1,0 +1,4 @@
+[package]
+name = "hf_data"
+version.workspace = true
+edition.workspace = true

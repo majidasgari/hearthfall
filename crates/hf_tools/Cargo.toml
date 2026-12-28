@@ -1,0 +1,4 @@
+[package]
+name = "hf_tools"
+version.workspace = true
+edition.workspace = true
