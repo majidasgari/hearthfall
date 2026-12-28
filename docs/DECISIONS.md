@@ -27,3 +27,26 @@
 - 2026-12-28 — task 2.3 — the minimap border uses `draw_rectangle_lines(..., 2.0, ...)` at integer box
   coordinates because macroquad 0.4.16 rasterizes a 1.0-thickness outline there only on the top and right
   edges under llvmpipe; the visible border is one pixel. The viewport rectangle keeps thickness 1.0.
+- 2026-12-28 — tasks 3.1–3.2 — War Galley's "upgrades in III, IV" rows have no names in SPEC §5.4, so add
+  `dromond` (III: 160T 60G, hp 160, attack 8, armor 0/7, range 6, reload 3000, speed 1400) and `galleass`
+  (IV: 250T 120G, hp 200, attack 11, armor 1/8, range 7, reload 3000, speed 1400), both in line `war_galley`.
+- 2026-12-28 — task 3.1 — `min_range` is set only where SPEC §5.4 writes `(min N)`, so Veteran Javelineer has
+  `min_range = 0`; `line` is the chain's first id and no next unit means an omitted `upgrades_to`.
+- 2026-12-28 — task 3.1 — one `LoadError` carries every validation message. When both data files contribute
+  messages its `file` label is `"units.toml, buildings.toml"`, because the closed `LoadError` has only one
+  file name.
+- 2026-12-28 — tasks 3.1–3.2 — parent-edited shared manifests/module lists: `hf_client/Cargo.toml` gained
+  `hf_data`, `serde` and `toml`, `hf_client/src/lib.rs` gained `pub mod assets;`, and the hf_data raw TOML
+  structs live in `defs_unit.rs`/`defs_building.rs` to keep `load.rs` under 400 lines.
+- 2026-12-28 — task 3.2 — `gen_assets` sorts atlas frames by kind (units first, then buildings) and then by
+  full key; fixed 4096-wide shelves produce a 4096×2288 atlas, and the printed `bytes:` line is the
+  atlas.png file size. It reads definitions through `hf_data::load_default()`.
+- 2026-12-28 — task 3.2 — `gen_assets` is split into `src/bin/gen_assets.rs` plus
+  `src/bin/gen_assets/{art,atlas,sound,tests}.rs` loaded with `#[path]` (as is `font5x7.rs`), so every `.rs`
+  file stays under 400 lines.
+- 2026-12-28 — task 3.2 — the 25 building frames at ×0.5 total 2048 px, so the "bottom row" is two wrapped
+  shelves anchored at the bottom of the screen; the 38 unit frames wrap at 19 per row and ids wider than a
+  cell split at `_` over two lines. The spec's "one row per unit class" cannot fit seven 96-px rows plus the
+  buildings in 720 px.
+- 2026-12-28 — task 3.2 — macroquad 0.4.16 `Image::export_png` flips rows, so `gen_assets` reverses the
+  top-down canvas rows before exporting; the PNG on disk and the client's `load_texture` output are upright.

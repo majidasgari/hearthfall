@@ -9,6 +9,7 @@ pub mod consts;
 pub mod ids;
 pub mod math;
 pub mod pos;
+pub mod resource;
 pub mod rng;
 
 pub use consts::{
@@ -18,4 +19,5 @@ pub use consts::{
 pub use ids::{DefId, EntityId, PlayerId};
 pub use math::{clamp_i32, isqrt};
 pub use pos::{Pos, Tile};
+pub use resource::Resource;
 pub use rng::Pcg32;

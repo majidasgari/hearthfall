@@ -2,3 +2,10 @@
 name = "hf_tools"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+hf_core = { path = "../hf_core" }
+hf_data = { path = "../hf_data" }
+toml = { workspace = true }
+serde = { workspace = true }
+macroquad = { workspace = true }

@@ -12,15 +12,16 @@ use crate::timing::FixedClock;
 pub enum Demo {
     Terrain,
     Empty,
+    Sprites,
 }
 
 impl Demo {
-    /// Parses `--demo`; anything except `empty` selects the terrain demo.
+    /// Parses `--demo`; unknown values select the terrain demo.
     pub fn parse(value: &str) -> Self {
-        if value == "empty" {
-            Self::Empty
-        } else {
-            Self::Terrain
+        match value {
+            "empty" => Self::Empty,
+            "sprites" => Self::Sprites,
+            _ => Self::Terrain,
         }
     }
 }
@@ -65,7 +66,7 @@ impl App {
     /// Builds one of the deterministic demo maps.
     pub fn demo_map(demo: Demo) -> Map {
         match demo {
-            Demo::Empty => Map::new(40, 40, Terrain::Grass),
+            Demo::Empty | Demo::Sprites => Map::new(40, 40, Terrain::Grass),
             Demo::Terrain => Self::terrain_demo(),
         }
     }
@@ -277,6 +278,14 @@ mod tests {
                 assert_eq!(map.elevation(t), Some(0));
             }
         }
+    }
+
+    #[test]
+    fn demo_parse_recognizes_sprites() {
+        assert_eq!(Demo::parse("terrain"), Demo::Terrain);
+        assert_eq!(Demo::parse("empty"), Demo::Empty);
+        assert_eq!(Demo::parse("sprites"), Demo::Sprites);
+        assert_eq!(Demo::parse("something else"), Demo::Terrain);
     }
 
     #[test]

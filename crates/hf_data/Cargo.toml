@@ -2,3 +2,9 @@
 name = "hf_data"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+hf_core = { path = "../hf_core" }
+serde = { workspace = true }
+postcard = { workspace = true }
+toml = { workspace = true }

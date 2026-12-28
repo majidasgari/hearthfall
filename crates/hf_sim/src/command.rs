@@ -3,34 +3,7 @@
 use hf_core::{DefId, EntityId, PlayerId, Pos, Tile};
 use serde::{Deserialize, Serialize};
 
-/// The four resource kinds, in array and display order.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Resource {
-    Food,
-    Timber,
-    Gold,
-    Stone,
-}
-
-impl Resource {
-    /// All resources in index order.
-    pub const ALL: [Resource; 4] = [
-        Resource::Food,
-        Resource::Timber,
-        Resource::Gold,
-        Resource::Stone,
-    ];
-
-    /// Index into `Player::resources`.
-    pub const fn index(self) -> usize {
-        match self {
-            Resource::Food => 0,
-            Resource::Timber => 1,
-            Resource::Gold => 2,
-            Resource::Stone => 3,
-        }
-    }
-}
+pub use hf_core::Resource;
 
 /// Combat stance for the selected units.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
