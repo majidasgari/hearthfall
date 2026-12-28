@@ -1,327 +1,259 @@
-//! Straight-line unit movement toward each unit's ordered target.
+//! Unit movement: route planning, waypoint/flow following and the per-tick move pass.
 
-use hf_core::{EntityId, Pos, facing_from_delta, isqrt};
+use std::collections::BTreeMap;
 
-use crate::entity::{Order, UnitState};
+use hf_core::{EntityId, Pos, Tile};
+
+use crate::entity::{Order, Route};
+use crate::path::flowfield::{FLOW_MIN_GROUP, compute};
+use crate::path::queue::{NODE_BUDGET_PER_TICK, PathRequest};
+use crate::path::{MoveLayer, PassGrid, layer_for};
+use crate::systems::separation;
 use crate::world::World;
 
-/// Advances every moving unit one tick toward its ordered destination.
-///
-/// Units are visited in entity-slot order so the result is deterministic.
-/// Entities without unit state (buildings, resources), idle units and units
-/// whose definition is missing or is not a unit are left untouched.
-pub fn run(world: &mut World) {
-    let ids: Vec<EntityId> = world.entities.iter().map(|entity| entity.id).collect();
-    for id in ids {
-        step_unit(world, id);
+mod step;
+
+/// Maximum number of cached flow fields.
+const FLOW_CACHE_MAX: usize = 8;
+
+/// A moving unit that needs planning this tick.
+struct Candidate {
+    id: EntityId,
+    start: Tile,
+    goal: Tile,
+    layer: MoveLayer,
+    /// The unit already has `Route::Pending(goal)` but no queued request (stuck repath).
+    repath: bool,
+}
+
+/// Step 2 of the tick: group moving units, build flow fields, queue A* requests and
+/// turn finished searches into waypoint paths.
+pub fn plan(world: &mut World) {
+    let mut candidates = Vec::new();
+    for entity in world.entities.iter() {
+        let Some(unit) = entity.unit.as_ref() else {
+            continue;
+        };
+        if !unit.moving {
+            continue;
+        }
+        let Some(def) = world.data.unit(entity.def) else {
+            continue;
+        };
+        let layer = layer_for(def);
+        let goal = unit.dest.tile();
+        match unit.route {
+            Route::None => candidates.push(Candidate {
+                id: entity.id,
+                start: entity.pos.tile(),
+                goal,
+                layer,
+                repath: false,
+            }),
+            // A stuck unit asked for a fresh request; pick it up when none is queued.
+            Route::Pending(queued) if queued == goal && !world.path_queue.contains(entity.id) => {
+                candidates.push(Candidate {
+                    id: entity.id,
+                    start: entity.pos.tile(),
+                    goal,
+                    layer,
+                    repath: true,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    let mut counts: BTreeMap<(Tile, MoveLayer), usize> = BTreeMap::new();
+    for candidate in candidates.iter().filter(|candidate| !candidate.repath) {
+        *counts.entry((candidate.goal, candidate.layer)).or_insert(0) += 1;
+    }
+
+    for candidate in &candidates {
+        let group_size = if candidate.repath {
+            0
+        } else {
+            counts
+                .get(&(candidate.goal, candidate.layer))
+                .copied()
+                .unwrap_or(0)
+        };
+        let use_flow = group_size >= FLOW_MIN_GROUP;
+        let Some(entity) = world.entities.get_mut(candidate.id) else {
+            continue;
+        };
+        let Some(unit) = entity.unit.as_mut() else {
+            continue;
+        };
+        if !unit.moving {
+            continue;
+        }
+        if use_flow {
+            if unit.route != Route::Flow(candidate.goal) {
+                unit.route = Route::Flow(candidate.goal);
+                unit.path.clear();
+            }
+        } else {
+            unit.route = Route::Pending(candidate.goal);
+            world.path_queue.push(PathRequest {
+                entity: candidate.id,
+                start: candidate.start,
+                goal: candidate.goal,
+                layer: candidate.layer,
+            });
+        }
+    }
+
+    // Every unit already following a flow route must still have its field, even
+    // if an earlier insertion evicted it from the 8-entry cache.
+    ensure_flow_routes(world);
+
+    // The queue processes one layer per call, so build one grid per layer that has
+    // queued requests and split the per-tick node budget between them.
+    let layers = world.path_queue.layers();
+    if layers.is_empty() {
+        return;
+    }
+    let mut results = Vec::new();
+    let count = layers.len() as u32;
+    let base = NODE_BUDGET_PER_TICK / count;
+    let extra = NODE_BUDGET_PER_TICK % count;
+    for (index, layer) in layers.iter().enumerate() {
+        let budget = base + u32::from((index as u32) < extra);
+        let grid = PassGrid::from_map(&world.map, *layer);
+        world.path_queue.process(&grid, budget, &mut results);
+    }
+    for (entity, path, complete) in results {
+        apply_path(world, entity, &path, complete);
     }
 }
 
-fn step_unit(world: &mut World, id: EntityId) {
-    let Some(entity) = world.entities.get(id) else {
+/// Ensures the cached field of every `Route::Flow(goal)` unit, recomputing missing ones.
+///
+/// The cache holds at most `FLOW_CACHE_MAX` fields, so with more concurrent flow
+/// groups at least one field is missing after each plan; `movement::step` also
+/// looks missing fields up for the current tick without degrading to a straight line.
+fn ensure_flow_routes(world: &mut World) {
+    let mut keys: Vec<(Tile, MoveLayer)> = Vec::new();
+    for entity in world.entities.iter() {
+        let Some(unit) = entity.unit.as_ref() else {
+            continue;
+        };
+        let Route::Flow(goal) = unit.route else {
+            continue;
+        };
+        let Some(def) = world.data.unit(entity.def) else {
+            continue;
+        };
+        let key = (goal, layer_for(def));
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    // Recompute only the missing keys, after inspecting all present ones, so one
+    // evicted field does not cascade through the whole list in a single plan.
+    let missing: Vec<(Tile, MoveLayer)> = keys
+        .into_iter()
+        .filter(|&(goal, layer)| !flow_cached(world, goal, layer))
+        .collect();
+    for (goal, layer) in missing {
+        ensure_flow(world, goal, layer);
+    }
+}
+
+/// Adds the flow field for `(goal, layer)` to the cache, computing it when missing.
+fn ensure_flow(world: &mut World, goal: Tile, layer: MoveLayer) {
+    if flow_cached(world, goal, layer) {
         return;
-    };
-    let Some(unit) = entity.unit.as_ref() else {
-        return;
-    };
-    let Order::Move { to } = unit.order else {
-        return;
-    };
-    let Some(def) = world.data.unit(entity.def) else {
-        return;
-    };
-    // Speeds are validated as positive multiples of 20; clamping keeps a bad
-    // definition from moving a unit backwards or dividing by zero.
-    let step = (def.speed / 20).max(0);
+    }
+    let grid = PassGrid::from_map(&world.map, layer);
+    let field = compute(&grid, goal);
+    if world.flows.len() >= FLOW_CACHE_MAX {
+        world.flows.remove(0);
+    }
+    world.flows.push((goal, layer.as_u8(), field));
+}
+
+/// True when the cache already contains the field for `(goal, layer)`.
+fn flow_cached(world: &World, goal: Tile, layer: MoveLayer) -> bool {
+    let key = layer.as_u8();
+    world
+        .flows
+        .iter()
+        .any(|(cached_goal, cached_key, _)| *cached_goal == goal && *cached_key == key)
+}
+
+/// Turns a finished A* result into waypoint centres for the unit, if it is still waiting.
+///
+/// An incomplete path ends at the closest reachable tile; `move_unit` sees the
+/// exhausted path stops short of `dest.tile()` and stops the trip there instead
+/// of walking straight at the unreachable destination.
+fn apply_path(world: &mut World, id: EntityId, path: &[Tile], complete: bool) {
     let Some(entity) = world.entities.get_mut(id) else {
         return;
     };
+    let current = entity.pos.tile();
     let Some(unit) = entity.unit.as_mut() else {
         return;
     };
-    advance(&mut entity.pos, unit, to, step);
-}
-
-/// Moves one unit toward `to` by at most `step` position units.
-fn advance(pos: &mut Pos, unit: &mut UnitState, to: Pos, step: i32) {
-    let dx = i64::from(to.x) - i64::from(pos.x);
-    let dy = i64::from(to.y) - i64::from(pos.y);
-    // Saturating arithmetic keeps extreme (non-map-sized) positions from
-    // panicking; ordinary map coordinates never reach the saturation point.
-    let dist_sq = dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy));
-    let d = isqrt(dist_sq);
-    let step = i64::from(step);
-    if d <= step {
-        *pos = to;
-        unit.order = Order::Idle;
-        if d > 0 {
-            unit.facing = facing_from_delta(clamp_to_i32(dx), clamp_to_i32(dy));
+    if !unit.moving || unit.route != Route::Pending(unit.dest.tile()) {
+        return;
+    }
+    // The unit may have walked straight while the search ran; drop leading tiles up to
+    // (and including) the tile it stands on now.
+    let skip = path
+        .iter()
+        .position(|&tile| tile == current)
+        .map_or(0, |index| index + 1);
+    let waypoints: Vec<Pos> = path[skip..]
+        .iter()
+        .map(|&tile| Pos::tile_center(tile))
+        .collect();
+    if !complete && waypoints.is_empty() {
+        // There is no reachable waypoint to follow: stop here rather than walking
+        // straight toward an unreachable `dest`.
+        unit.moving = false;
+        unit.route = Route::None;
+        unit.path.clear();
+        unit.wait_ticks = 0;
+        unit.repaths = 0;
+        if matches!(unit.order, Order::Move { .. }) {
+            unit.order = Order::Idle;
         }
         return;
     }
-    // Here d > step >= 0, so d > 0 and the divisions below cannot trap.
-    let move_x = dx.saturating_mul(step) / d;
-    let move_y = dy.saturating_mul(step) / d;
-    *pos = Pos::new(
-        clamp_to_i32(i64::from(pos.x).saturating_add(move_x)),
-        clamp_to_i32(i64::from(pos.y).saturating_add(move_y)),
-    );
-    unit.facing = facing_from_delta(clamp_to_i32(dx), clamp_to_i32(dy));
+    unit.path = waypoints;
+    unit.route = Route::Path;
 }
 
-/// Narrows an i64 to an i32, saturating at the i32 bounds.
-fn clamp_to_i32(value: i64) -> i32 {
-    value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+/// Step 3 of the tick: move every moving unit, separate neighbours and detect stalls.
+pub fn run(world: &mut World) {
+    let flows = step::active_flows(world);
+    let starts: Vec<(EntityId, Pos)> = world
+        .entities
+        .iter()
+        .filter(|entity| {
+            entity.unit.as_ref().is_some_and(|unit| unit.moving)
+                && world.data.unit(entity.def).is_some()
+        })
+        .map(|entity| (entity.id, entity.pos))
+        .collect();
+    let ids: Vec<EntityId> = world.entities.iter().map(|entity| entity.id).collect();
+    for id in ids {
+        step::move_unit(world, id, &flows);
+    }
+    separation::separate(world);
+    separation::stuck(world, &starts);
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use hf_core::{DefId, PlayerId};
+#[path = "movement_tests.rs"]
+mod tests;
 
-    use crate::command::Stance;
-    use crate::world::World;
+#[cfg(test)]
+#[path = "movement_phase05_tests.rs"]
+mod phase05_tests;
 
-    fn spawn_settler(world: &mut World, pos: Pos) -> EntityId {
-        let def = world.data.unit_key("settler").expect("settler def");
-        world
-            .spawn_unit(def, PlayerId(0), pos)
-            .expect("settler spawns")
-    }
-
-    fn order(world: &mut World, id: EntityId, order: Order) {
-        world
-            .entities
-            .get_mut(id)
-            .expect("unit is live")
-            .unit
-            .as_mut()
-            .expect("unit state exists")
-            .order = order;
-    }
-
-    fn pos_of(world: &World, id: EntityId) -> Pos {
-        world.entities.get(id).expect("unit is live").pos
-    }
-
-    fn unit_of(world: &World, id: EntityId) -> UnitState {
-        world
-            .entities
-            .get(id)
-            .expect("unit is live")
-            .unit
-            .clone()
-            .expect("unit state exists")
-    }
-
-    #[test]
-    fn settler_moves_45_per_tick_east_and_keeps_move_order() {
-        let mut world = World::new(1);
-        let id = spawn_settler(&mut world, Pos::new(0, 0));
-        let to = Pos::new(900, 0);
-        order(&mut world, id, Order::Move { to });
-        // Start with a non-east facing so the turn to east is observable.
-        world
-            .entities
-            .get_mut(id)
-            .expect("unit is live")
-            .unit
-            .as_mut()
-            .expect("unit state exists")
-            .facing = 5;
-
-        run(&mut world);
-        assert_eq!(pos_of(&world, id), Pos::new(45, 0));
-        let unit = unit_of(&world, id);
-        assert_eq!(unit.order, Order::Move { to });
-        assert_eq!(unit.facing, 0);
-
-        run(&mut world);
-        assert_eq!(pos_of(&world, id), Pos::new(90, 0));
-        let unit = unit_of(&world, id);
-        assert_eq!(unit.order, Order::Move { to });
-        assert_eq!(unit.facing, 0);
-    }
-
-    #[test]
-    fn reaching_target_clamps_pos_sets_idle_and_faces_old_delta() {
-        let mut world = World::new(2);
-        let id = spawn_settler(&mut world, Pos::new(100, 100));
-        let to = Pos::new(130, 130);
-        order(&mut world, id, Order::Move { to });
-
-        run(&mut world);
-        assert_eq!(pos_of(&world, id), to);
-        let unit = unit_of(&world, id);
-        assert_eq!(unit.order, Order::Idle);
-        assert_eq!(unit.facing, 1, "delta (30, 30) faces south-east");
-
-        // A unit already on target still finishes the order but keeps facing.
-        order(&mut world, id, Order::Move { to });
-        world
-            .entities
-            .get_mut(id)
-            .expect("unit is live")
-            .unit
-            .as_mut()
-            .expect("unit state exists")
-            .facing = 5;
-        run(&mut world);
-        assert_eq!(pos_of(&world, id), to);
-        let unit = unit_of(&world, id);
-        assert_eq!(unit.order, Order::Idle);
-        assert_eq!(unit.facing, 5);
-    }
-
-    #[test]
-    fn diagonal_move_uses_integer_formula_and_faces_southeast() {
-        let mut world = World::new(3);
-        let id = spawn_settler(&mut world, Pos::new(0, 0));
-        let to = Pos::new(1500, 1000);
-        order(&mut world, id, Order::Move { to });
-
-        // d = isqrt(1500^2 + 1000^2) = isqrt(3_250_000) = 1802;
-        // step = 900 / 20 = 45; dx' = 1500 * 45 / 1802 = 37, dy' = 1000 * 45 / 1802 = 24.
-        let d = 1802i64;
-        assert_eq!(isqrt(1500 * 1500 + 1000 * 1000), d);
-        assert_eq!(1500 * 45 / d, 37);
-        assert_eq!(1000 * 45 / d, 24);
-
-        run(&mut world);
-        assert_eq!(pos_of(&world, id), Pos::new(37, 24));
-        let unit = unit_of(&world, id);
-        assert_eq!(unit.order, Order::Move { to });
-        assert_eq!(unit.facing, 1);
-
-        // Second tick from (37, 24): dx = 1463, dy = 976, d = 1758,
-        // dx' = 37, dy' = 24.
-        let d = isqrt(1463 * 1463 + 976 * 976);
-        assert_eq!(d, 1758);
-        assert_eq!(1463 * 45 / d, 37);
-        assert_eq!(976 * 45 / d, 24);
-        run(&mut world);
-        assert_eq!(pos_of(&world, id), Pos::new(74, 48));
-        assert_eq!(unit_of(&world, id).facing, 1);
-    }
-
-    #[test]
-    fn idle_units_and_entities_without_unit_state_are_untouched() {
-        let mut world = World::new(4);
-        let idle = spawn_settler(&mut world, Pos::new(10, 20));
-        let hall = world.data.building_key("hall").expect("hall def");
-        let plain = world
-            .entities
-            .insert(hall, PlayerId(0), Pos::new(300, 400), 2400);
-        let hp_before = world.entities.get(plain).expect("live").hp;
-        let idle_hp_before = world.entities.get(idle).expect("live").hp;
-
-        run(&mut world);
-        assert_eq!(pos_of(&world, idle), Pos::new(10, 20));
-        let unit = unit_of(&world, idle);
-        assert_eq!(unit.order, Order::Idle);
-        assert_eq!(unit.facing, 0);
-        assert_eq!(world.entities.get(idle).expect("live").hp, idle_hp_before);
-
-        let entity = world.entities.get(plain).expect("building is live");
-        assert!(entity.unit.is_none());
-        assert_eq!(entity.pos, Pos::new(300, 400));
-        assert_eq!(entity.hp, hp_before);
-    }
-
-    #[test]
-    fn missing_or_non_unit_definitions_are_skipped() {
-        let mut world = World::new(5);
-        let hall = world.data.building_key("hall").expect("hall def");
-        let non_unit = world
-            .entities
-            .insert(hall, PlayerId(0), Pos::new(50, 50), 600);
-        let missing = world
-            .entities
-            .insert(DefId(55_000), PlayerId(0), Pos::new(70, 70), 10);
-        let target = Pos::new(500, 500);
-        for (id, facing) in [(non_unit, 2), (missing, 4)] {
-            // Unit state on a non-unit or unknown definition must be ignored.
-            world.entities.get_mut(id).expect("entity is live").unit = Some(UnitState {
-                stance: Stance::Aggressive,
-                facing,
-                order: Order::Move { to: target },
-            });
-        }
-
-        run(&mut world);
-        for (id, facing) in [(non_unit, 2), (missing, 4)] {
-            let entity = world.entities.get(id).expect("entity is live");
-            let unit = entity.unit.as_ref().expect("unit state exists");
-            assert_eq!(unit.order, Order::Move { to: target });
-            assert_eq!(unit.facing, facing);
-        }
-        assert_eq!(pos_of(&world, non_unit), Pos::new(50, 50));
-        assert_eq!(pos_of(&world, missing), Pos::new(70, 70));
-        // One definition is a building, the other is not in the data at all.
-        assert!(world.data.unit(hall).is_none());
-        assert!(world.data.unit(DefId(55_000)).is_none());
-    }
-
-    #[test]
-    fn identical_worlds_step_identically() {
-        fn build(seed: u64) -> World {
-            let mut world = World::new(seed);
-            let east = spawn_settler(&mut world, Pos::new(0, 0));
-            order(
-                &mut world,
-                east,
-                Order::Move {
-                    to: Pos::new(900, 0),
-                },
-            );
-            let diagonal = spawn_settler(&mut world, Pos::new(2000, 2000));
-            order(&mut world, diagonal, Order::Move { to: Pos::new(0, 0) });
-            let close = spawn_settler(&mut world, Pos::new(5000, 5000));
-            order(
-                &mut world,
-                close,
-                Order::Move {
-                    to: Pos::new(5020, 5010),
-                },
-            );
-            let _idle = spawn_settler(&mut world, Pos::new(-100, 50));
-            let hall = world.data.building_key("hall").expect("hall def");
-            world
-                .entities
-                .insert(hall, PlayerId(1), Pos::new(3000, 3000), 2400);
-            world
-        }
-
-        let mut a = build(77);
-        let mut b = build(77);
-        assert_eq!(a.checksum(), b.checksum());
-        let ids: Vec<EntityId> = a.entities.iter().map(|entity| entity.id).collect();
-        for tick in 0..60 {
-            let mut events = Vec::new();
-            a.step(&[], &mut events);
-            b.step(&[], &mut events);
-            assert_eq!(
-                a.checksum(),
-                b.checksum(),
-                "checksums differ at tick {tick}"
-            );
-            for &id in &ids {
-                let ea = a.entities.get(id).expect("a is live");
-                let eb = b.entities.get(id).expect("b is live");
-                assert_eq!(ea.pos, eb.pos);
-                assert_eq!(ea.unit, eb.unit);
-                assert_eq!(ea.hp, eb.hp);
-            }
-        }
-        // The world really moved and settled within the 60 ticks.
-        let east = a.entities.get(ids[0]).expect("east unit is live");
-        assert_eq!(east.pos, Pos::new(900, 0));
-        assert_eq!(east.unit.as_ref().map(|unit| unit.order), Some(Order::Idle));
-        let close = a.entities.get(ids[2]).expect("close unit is live");
-        assert_eq!(close.pos, Pos::new(5020, 5010));
-        assert_eq!(
-            close.unit.as_ref().map(|unit| unit.order),
-            Some(Order::Idle)
-        );
-    }
-}
+#[cfg(test)]
+#[path = "movement_route_tests.rs"]
+mod route_tests;

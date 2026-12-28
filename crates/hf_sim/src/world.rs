@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use hf_core::consts::PLAYER_MAX;
-use hf_core::{DefId, EntityId, Pcg32, PlayerId, Pos};
+use hf_core::{DefId, EntityId, Pcg32, PlayerId, Pos, Tile};
 use hf_data::{GameData, load_default};
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,8 @@ use crate::command::Command;
 use crate::entity::UnitState;
 use crate::event::SimEvent;
 use crate::map::{Map, Terrain};
+use crate::path::flowfield::FlowField;
+use crate::path::queue::PathQueue;
 use crate::player::Player;
 use crate::store::EntityStore;
 use crate::systems;
@@ -30,6 +32,13 @@ pub struct World {
     pub players: Vec<Player>,
     pub map: Map,
     pub data: GameData,
+    /// Deterministic queue of A* requests.
+    pub path_queue: PathQueue,
+    /// Flow field cache: `(goal, layer as u8, field)`, newest last, at most 8 entries.
+    pub flows: Vec<(Tile, u8, FlowField)>,
+    /// Per-tile buckets of unit ids, rebuilt by the separation pass every tick.
+    #[serde(skip)]
+    pub sep_grid: Vec<Vec<EntityId>>,
 }
 
 impl World {
@@ -50,6 +59,9 @@ impl World {
                 .collect(),
             map: Map::new(64, 64, Terrain::Grass),
             data,
+            path_queue: PathQueue::default(),
+            flows: Vec::new(),
+            sep_grid: Vec::new(),
         }
     }
 
@@ -60,7 +72,9 @@ impl World {
         let hp = self.data.unit(def)?.hp;
         let id = self.entities.insert(def, owner, pos, hp);
         if let Some(entity) = self.entities.get_mut(id) {
-            entity.unit = Some(UnitState::idle());
+            let mut unit = UnitState::idle();
+            unit.dest = pos;
+            entity.unit = Some(unit);
         }
         Some(id)
     }
@@ -71,6 +85,7 @@ impl World {
         for (issuer, cmd) in cmds {
             apply::apply_command(self, *issuer, cmd, events);
         }
+        systems::movement::plan(self);
         systems::movement::run(self);
         self.tick = self.tick.wrapping_add(1);
     }

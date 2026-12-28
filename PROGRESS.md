@@ -1,5 +1,5 @@
 ## Current task
-4.1, 4.2, 4.3
+5.1, 5.2, 5.3, 5.4
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -15,6 +15,12 @@
 - 4.1 — LocalSession turn bundles, hf_ai::Game shell, deterministic 1000-tick test — hermes
 - 4.2 — unit spawning, unit sprite rendering, click/box selection — hermes
 - 4.3 — straight-line Move, interpolation, scripted match demo, HUD — hermes
+- 5.1 — A* on layered passability grids (octile, no corner cutting, closest reachable) — hermes
+- 5.2 — deterministic path queue with 4000-node per-tick budget — hermes
+- 5.3 — waypoint following, integer separation, stuck detection/repath and give-up — hermes
+- 5.4 — flow fields for 8+ shared destinations, 100-unit choke demo — hermes
+- 5.1–5.4 — phase 06b review fixes: strict Move tests, step carry, incomplete-path stop, separation contract, flow cache eviction — hermes
+- 5.1–5.4 — phase 06c review fixes: contract separation push for every pair, 12-settler test at 60 ticks, non-unit entities skipped by the stuck detector — hermes
 
 ## Blocked
 
@@ -29,3 +35,6 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo terra
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo sprites --frames 20 --screenshot docs/screenshots/phase04.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo match --frames 150 --fixed-dt 50 --screenshot docs/screenshots/phase05.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo match
+cargo test -p hf_sim --test pathing
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo pathing --frames 700 --fixed-dt 50 --screenshot docs/screenshots/phase06.png
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo pathing

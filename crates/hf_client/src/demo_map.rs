@@ -10,6 +10,7 @@ pub enum Demo {
     Empty,
     Sprites,
     Match,
+    Pathing,
 }
 
 impl Demo {
@@ -19,6 +20,7 @@ impl Demo {
             "empty" => Self::Empty,
             "sprites" => Self::Sprites,
             "match" => Self::Match,
+            "pathing" => Self::Pathing,
             _ => Self::Terrain,
         }
     }
@@ -29,7 +31,20 @@ pub fn demo_map(demo: Demo) -> Map {
     match demo {
         Demo::Empty | Demo::Sprites => Map::new(40, 40, Terrain::Grass),
         Demo::Terrain | Demo::Match => terrain_demo(),
+        Demo::Pathing => choke_map(),
     }
+}
+
+/// The 60x40 choke-point map shared by the pathing demo and its stress test:
+/// grass with a cliff wall at column 30, open only in rows 18..=22.
+pub fn choke_map() -> Map {
+    let mut map = Map::new(60, 40, Terrain::Grass);
+    for y in 0..40u16 {
+        if !(18..=22).contains(&y) {
+            map.set_terrain(Tile { x: 30, y }, Terrain::Cliff);
+        }
+    }
+    map
 }
 
 /// The 64x64 terrain showcase: grass base, dirt, sand, snow, lake, road and hills.
@@ -181,7 +196,24 @@ mod tests {
         assert_eq!(Demo::parse("empty"), Demo::Empty);
         assert_eq!(Demo::parse("sprites"), Demo::Sprites);
         assert_eq!(Demo::parse("match"), Demo::Match);
+        assert_eq!(Demo::parse("pathing"), Demo::Pathing);
         assert_eq!(Demo::parse("something else"), Demo::Terrain);
+    }
+
+    #[test]
+    fn pathing_map_is_the_choke_point() {
+        let map = demo_map(Demo::Pathing);
+        assert_eq!((map.width(), map.height()), (60, 40));
+        for y in 0..40u16 {
+            let expected = if (18..=22).contains(&y) {
+                Terrain::Grass
+            } else {
+                Terrain::Cliff
+            };
+            assert_eq!(map.terrain(Tile { x: 30, y }), Some(expected), "row {y}");
+        }
+        assert_eq!(map.terrain(Tile { x: 29, y: 20 }), Some(Terrain::Grass));
+        assert_eq!(map.terrain(Tile { x: 31, y: 20 }), Some(Terrain::Grass));
     }
 
     #[test]

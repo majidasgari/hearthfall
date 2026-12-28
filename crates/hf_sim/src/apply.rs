@@ -3,7 +3,7 @@
 use hf_core::{EntityId, PlayerId, Pos};
 
 use crate::command::Command;
-use crate::entity::Order;
+use crate::entity::{Order, Route};
 use crate::event::SimEvent;
 use crate::world::World;
 
@@ -40,13 +40,31 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
         if entity.owner != issuer {
             continue;
         }
+        let pos = entity.pos;
         let Some(unit) = entity.unit.as_mut() else {
             continue;
         };
-        unit.order = match to {
-            Some(to) => Order::Move { to },
-            None => Order::Idle,
-        };
+        match to {
+            Some(to) => {
+                unit.order = Order::Move { to };
+                unit.dest = to;
+                unit.moving = true;
+                unit.route = Route::None;
+                unit.path.clear();
+                unit.wait_ticks = 0;
+                unit.repaths = 0;
+            }
+            None => {
+                // Stop resets the routing state to idle; stance and facing are kept.
+                unit.order = Order::Idle;
+                unit.dest = pos;
+                unit.moving = false;
+                unit.route = Route::None;
+                unit.path.clear();
+                unit.wait_ticks = 0;
+                unit.repaths = 0;
+            }
+        }
         changed = true;
     }
     changed

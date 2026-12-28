@@ -7,6 +7,7 @@ pub mod command;
 pub mod entity;
 pub mod event;
 pub mod map;
+pub mod path;
 pub mod player;
 pub mod store;
 pub mod systems;
@@ -14,7 +15,7 @@ pub mod world;
 
 pub use apply::apply_command;
 pub use command::{Command, Formation, Relation, Resource, Stance, Target};
-pub use entity::{Entity, Order, UnitState};
+pub use entity::{Entity, Order, Route, UnitState};
 pub use event::SimEvent;
 pub use hf_core::{DefId, EntityId, Pcg32, PlayerId, Pos, Tile};
 pub use map::{Map, Terrain};

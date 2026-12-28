@@ -1,15 +1,18 @@
 //! Client application state: demo maps, camera input, selection and the fixed-step clock.
 
-use hf_ai::Game;
-use hf_core::{EntityId, PlayerId, Pos, TILE_POS, Tile, clamp_i32};
+use hf_core::{EntityId, Pos, TILE_POS, Tile, clamp_i32};
 use hf_net::LocalSession;
-use hf_sim::{Command, Map, SimEvent, World};
+use hf_sim::{Command, Map, SimEvent};
 use macroquad::prelude::*;
 
 use crate::camera::Camera;
-use crate::iso::{iso_to_pos, pos_to_iso};
+use crate::iso::iso_to_pos;
 use crate::render::entities::{EntityView, Positions};
 use crate::selection::{Selection, unit_at_point, units_in_rect};
+use crate::setup::{
+    FIRST_MOVE, PATHING_CROSS_X, PATHING_TARGET, SECOND_MOVE, demo_camera, match_setup,
+    pathing_setup,
+};
 use crate::timing::FixedClock;
 
 pub use crate::demo_map::Demo;
@@ -23,19 +26,17 @@ const EDGE_SCROLL_SPEED: f32 = 400.0;
 const EDGE_MARGIN: f32 = 20.0;
 /// Mouse travel in pixels that turns a left click into a box-selection drag.
 const DRAG_THRESHOLD: f32 = 4.0;
-/// First scripted destination of the match demo (position units).
-const FIRST_MOVE: Pos = Pos::new(25_000, 22_500);
-/// Second scripted destination of the match demo (position units).
-const SECOND_MOVE: Pos = Pos::new(28_500, 26_500);
 
 /// Everything the client shows for one local session.
 pub struct App {
+    /// Which `--demo` this app runs.
+    pub demo: Demo,
     pub clock: FixedClock,
     pub map: Map,
     pub camera: Camera,
     pub hover: Option<Tile>,
     pub selected: Option<Tile>,
-    /// Local turn-bundle session; present only in `--demo match`.
+    /// Local turn-bundle session; present in `--demo match` and `--demo pathing`.
     pub session: Option<LocalSession>,
     pub selection: Selection,
     pub positions: Positions,
@@ -54,15 +55,17 @@ impl App {
     /// Creates the app for a demo map, with the camera framing the action.
     pub fn new(demo: Demo) -> Self {
         let map = build_demo_map(demo);
-        let (session, settler_ids, settler_spawns) = if demo == Demo::Match {
-            match_setup()
-        } else {
-            (None, Vec::new(), Vec::new())
+        let (session, settler_ids, settler_spawns) = match demo {
+            Demo::Match => match_setup(),
+            Demo::Pathing => pathing_setup(),
+            _ => (None, Vec::new(), Vec::new()),
         };
-        let mut app = Self {
+        let camera = demo_camera(demo, &map);
+        Self {
+            demo,
             clock: FixedClock::new(),
             map,
-            camera: Camera::new(0.0, 0.0),
+            camera,
             hover: None,
             selected: None,
             session,
@@ -75,22 +78,7 @@ impl App {
             scripted_second: false,
             settler_ids,
             settler_spawns,
-        };
-        if demo == Demo::Match {
-            // Frame the midpoint of the two scripted destinations.
-            let midpoint = Pos::new(
-                (FIRST_MOVE.x + SECOND_MOVE.x) / 2,
-                (FIRST_MOVE.y + SECOND_MOVE.y) / 2,
-            );
-            let (x, y) = pos_to_iso(midpoint.x, midpoint.y);
-            app.camera = Camera::new(x, y);
-        } else {
-            app.camera.focus_tile(Tile {
-                x: app.map.width() / 2,
-                y: app.map.height() / 2,
-            });
         }
-        app
     }
 
     /// Builds one of the deterministic demo maps.
@@ -244,7 +232,7 @@ impl App {
         }]);
     }
 
-    /// Runs one simulation tick, including the scripted match demo triggers.
+    /// Runs one simulation tick, including the scripted match/pathing demo triggers.
     pub fn sim_tick(&mut self, events: &mut Vec<SimEvent>) {
         let Some((turn, tick_in_turn)) = self
             .session
@@ -255,15 +243,21 @@ impl App {
         };
 
         // First tick of turn 0: box-select the six settlers and order the first move.
-        if !self.scripted_first && turn == 0 && tick_in_turn == 0 {
+        if self.demo == Demo::Match && !self.scripted_first && turn == 0 && tick_in_turn == 0 {
             self.scripted_first = true;
             self.selection.add(&self.settler_ids);
             self.submit_settlers(FIRST_MOVE);
         }
         // First tick of turn 3: order the same six settlers to the second destination.
-        if !self.scripted_second && turn == 3 && tick_in_turn == 0 {
+        if self.demo == Demo::Match && !self.scripted_second && turn == 3 && tick_in_turn == 0 {
             self.scripted_second = true;
             self.submit_settlers(SECOND_MOVE);
+        }
+        // First tick of turn 0 for pathing: select all 100 settlers and order one Move.
+        if self.demo == Demo::Pathing && !self.scripted_first && turn == 0 && tick_in_turn == 0 {
+            self.scripted_first = true;
+            self.selection.add(&self.settler_ids);
+            self.submit_move(self.settler_ids.clone(), PATHING_TARGET);
         }
 
         let Some(session) = self.session.as_mut() else {
@@ -276,10 +270,15 @@ impl App {
 
     /// Queues a Move for the six demo settlers; does nothing without them.
     fn submit_settlers(&mut self, to: Pos) {
-        if self.settler_ids.is_empty() {
+        let units = self.settler_ids.clone();
+        self.submit_move(units, to);
+    }
+
+    /// Queues one Move for `units`; does nothing for an empty list or no session.
+    fn submit_move(&mut self, units: Vec<EntityId>, to: Pos) {
+        if units.is_empty() {
             return;
         }
-        let units = self.settler_ids.clone();
         let Some(session) = self.session.as_mut() else {
             return;
         };
@@ -311,7 +310,7 @@ impl App {
         );
     }
 
-    /// The summary line printed once when the scripted match demo ends.
+    /// The summary line printed when the scripted match demo ends.
     pub fn match_summary(&self) -> Option<String> {
         let session = self.session.as_ref()?;
         let world = session.world();
@@ -334,39 +333,39 @@ impl App {
             moved
         ))
     }
-}
 
-/// Spawns the scripted match army for player 0 on a deterministic 4-wide grid
-/// starting at tile (20, 20): 6 settlers, 4 levy, 2 bowmen, 2 outriders, 1 knight.
-fn match_setup() -> (Option<LocalSession>, Vec<EntityId>, Vec<Pos>) {
-    const ROSTER: [(&str, usize); 5] = [
-        ("settler", 6),
-        ("levy", 4),
-        ("bowman", 2),
-        ("outrider", 2),
-        ("knight", 1),
-    ];
-    let mut world = World::new(7);
-    let mut settler_ids = Vec::new();
-    let mut settler_spawns = Vec::new();
-    let mut spawn_count = 0usize;
-    for (key, count) in ROSTER {
-        let Some(def) = world.data.unit_key(key) else {
-            continue;
+    /// Number of live units strictly past the choke wall (`pos.x > 31_000`).
+    pub fn units_across(&self) -> usize {
+        let Some(session) = self.session.as_ref() else {
+            return 0;
         };
-        for _ in 0..count {
-            let x = 20 + (spawn_count % 4) as u16;
-            let y = 20 + (spawn_count / 4) as u16;
-            let pos = Pos::tile_center(Tile { x, y });
-            if let Some(id) = world.spawn_unit(def, PlayerId(0), pos) {
-                if key == "settler" {
-                    settler_ids.push(id);
-                    settler_spawns.push(pos);
-                }
-                spawn_count += 1;
+        session
+            .world()
+            .entities
+            .iter()
+            .filter(|entity| entity.unit.is_some() && entity.pos.x > PATHING_CROSS_X)
+            .count()
+    }
+
+    /// The summary line printed when the running demo ends, if it has one.
+    pub fn summary(&self) -> Option<String> {
+        match self.demo {
+            Demo::Match => self.match_summary(),
+            Demo::Pathing => {
+                let session = self.session.as_ref()?;
+                let world = session.world();
+                let units = world
+                    .entities
+                    .iter()
+                    .filter(|entity| entity.unit.is_some())
+                    .count();
+                Some(format!(
+                    "demo pathing: units {units} across {} ticks {}",
+                    self.units_across(),
+                    world.tick
+                ))
             }
+            _ => None,
         }
     }
-    let session = LocalSession::new(Game::from_world(world), PlayerId(0));
-    (Some(session), settler_ids, settler_spawns)
 }

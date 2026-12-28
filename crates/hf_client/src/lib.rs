@@ -9,5 +9,6 @@ pub mod demo_map;
 pub mod iso;
 pub mod render;
 pub mod selection;
+pub mod setup;
 pub mod sheet;
 pub mod timing;

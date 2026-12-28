@@ -137,7 +137,10 @@ fn draw_hud(app: &App, vp: (f32, f32)) {
         Some(session) => (session.world().tick, session.turn()),
         None => (app.clock.tick, 0),
     };
-    let status = format!("tick {tick} turn {turn} selected {}", app.selection.len());
+    let mut status = format!("tick {tick} turn {turn} selected {}", app.selection.len());
+    if app.demo == Demo::Pathing {
+        status.push_str(&format!(" units across: {}", app.units_across()));
+    }
     draw_text(&status, 8.0, 44.0, 20.0, WHITE);
 
     if let Some(tile) = app.hover.or(app.selected)
@@ -168,7 +171,7 @@ async fn load_sprite_demo(assets_dir: &str) -> (hf_client::assets::Atlas, hf_dat
     (atlas, data)
 }
 
-/// Loads the atlas for the match demo, exiting with a message when it is missing.
+/// Loads the sprite atlas for the session demos, exiting with a message when it is missing.
 async fn load_match_atlas(assets_dir: &str) -> hf_client::assets::Atlas {
     match load_atlas(assets_dir).await {
         Ok(atlas) => atlas,
@@ -186,14 +189,14 @@ async fn main() {
     let mut app = App::new(cli.demo);
     let minimap = Minimap::build(&app.map);
     let sprite_demo = cli.demo == Demo::Sprites;
-    let match_demo = cli.demo == Demo::Match;
+    let session_demo = matches!(cli.demo, Demo::Match | Demo::Pathing);
 
     let sprite_sheet = if sprite_demo {
         Some(load_sprite_demo(&assets_dir).await)
     } else {
         None
     };
-    let atlas = if match_demo {
+    let atlas = if session_demo {
         Some(load_match_atlas(&assets_dir).await)
     } else {
         None
@@ -260,7 +263,7 @@ async fn main() {
                 "screenshot written: {} ({}x{})",
                 path, image.width, image.height
             );
-            if let Some(line) = app.match_summary() {
+            if let Some(line) = app.summary() {
                 println!("{line}");
             }
             let _ = std::io::stdout().flush();

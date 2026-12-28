@@ -199,14 +199,14 @@ mod tests {
     #[test]
     fn submitted_commands_start_at_the_first_tick_of_turn_two() {
         let mut world = World::new(7);
-        let start = Pos::new(1000, 2000);
+        let start = Pos::new(1500, 2500);
         let id = spawn_settler(&mut world, PlayerId(0), start);
         let mut session = LocalSession::new(Game::from_world(world), PlayerId(0));
         let mut events = Vec::new();
 
         session.submit(vec![Command::Move {
             units: vec![id],
-            to: Pos::new(2000, 2000),
+            to: Pos::new(2500, 2500),
             queue: false,
         }]);
 
@@ -224,8 +224,9 @@ mod tests {
         assert_eq!(session.tick_in_turn(), 0);
         assert_eq!(session.pending_bundle_len(2), 1);
 
-        // Tick 8 is the first tick of turn 2: the Move applies and the settler
-        // (speed 900 -> 45 position units per tick) takes its first step east.
+        // Tick 8 is the first tick of turn 2: the Move applies, A* returns the next
+        // tile centre (2500, 2500) and the settler (speed 900 -> 45 position units
+        // per tick) takes its first step east toward it.
         session.step_tick(&mut events);
         assert_eq!(session.world().tick, 9);
         assert_eq!(session.turn(), 2);
@@ -235,7 +236,7 @@ mod tests {
         assert_eq!(
             order_of(&session, id),
             Some(Order::Move {
-                to: Pos::new(2000, 2000)
+                to: Pos::new(2500, 2500)
             })
         );
     }
@@ -330,9 +331,9 @@ mod tests {
 
     #[test]
     fn bundles_for_different_turns_keep_their_order() {
-        let start = Pos::new(1000, 1000);
-        let first = Pos::new(2000, 1000);
-        let second = Pos::new(1000, 2000);
+        let start = Pos::new(1500, 1500);
+        let first = Pos::new(2500, 1500);
+        let second = Pos::new(1500, 2500);
         let mut world = World::new(31);
         let id = spawn_settler(&mut world, PlayerId(0), start);
         let mut session = LocalSession::new(Game::from_world(world), PlayerId(0));

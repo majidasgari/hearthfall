@@ -1,10 +1,10 @@
-//! LocalSession integration tests: turn-bundle timing, straight-line movement,
+//! LocalSession integration tests: turn-bundle timing, path-following movement,
 //! arrival and checksum determinism.
 
 use hf_ai::Game;
 use hf_core::{EntityId, PlayerId, Pos, TURN_TICKS};
 use hf_net::LocalSession;
-use hf_sim::{Command, Order, World};
+use hf_sim::{Command, Order, Terrain, World};
 
 /// Where the four settlers spawn (tile centres around (20..22, 20..22)).
 const SPAWNS: [Pos; 4] = [
@@ -13,8 +13,15 @@ const SPAWNS: [Pos; 4] = [
     Pos::new(20_500, 21_500),
     Pos::new(21_500, 21_500),
 ];
-/// First move target of the phase-05 contract.
-const TARGET: Pos = Pos::new(22_500, 21_500);
+/// Four distinct tile-centre targets on the default open-grass 64x64 world,
+/// paired with `SPAWNS` in order. Every pair is at least 3000 position units
+/// apart, so the settlers never share a target or a separation neighbourhood.
+const TARGETS: [Pos; 4] = [
+    Pos::new(18_500, 18_500),
+    Pos::new(22_500, 18_500),
+    Pos::new(18_500, 22_500),
+    Pos::new(22_500, 22_500),
+];
 /// Ticks of input delay configured by `LocalSession::new`.
 const INPUT_DELAY_TURNS: u32 = 2;
 /// A settler moves speed 900 / 20 = 45 position units per tick.
@@ -39,12 +46,20 @@ fn spawn_world() -> (World, Vec<EntityId>) {
 fn make_session() -> (LocalSession, Vec<EntityId>) {
     let (world, ids) = spawn_world();
     let mut session = LocalSession::new(Game::from_world(world), PlayerId(0));
-    session.submit(vec![Command::Move {
-        units: ids.clone(),
-        to: TARGET,
-        queue: false,
-    }]);
+    session.submit(move_commands(&ids));
     (session, ids)
+}
+
+/// One `Move` command per settler, all bundled in a single submission.
+fn move_commands(ids: &[EntityId]) -> Vec<Command> {
+    ids.iter()
+        .zip(TARGETS)
+        .map(|(&id, to)| Command::Move {
+            units: vec![id],
+            to,
+            queue: false,
+        })
+        .collect()
 }
 
 fn positions(session: &LocalSession, ids: &[EntityId]) -> Vec<Pos> {
@@ -60,13 +75,38 @@ fn positions(session: &LocalSession, ids: &[EntityId]) -> Vec<Pos> {
         .collect()
 }
 
-fn all_arrived_and_idle(session: &LocalSession, ids: &[EntityId]) -> bool {
-    ids.iter().all(|&id| {
+fn all_arrived(session: &LocalSession, ids: &[EntityId]) -> bool {
+    ids.iter().zip(TARGETS).all(|(&id, target)| {
         let Some(entity) = session.world().entities.get(id) else {
             return false;
         };
-        entity.pos == TARGET && entity.unit.as_ref().map(|unit| unit.order) == Some(Order::Idle)
+        entity.pos == target && entity.unit.as_ref().map(|unit| unit.order) == Some(Order::Idle)
     })
+}
+
+#[test]
+fn targets_are_distinct_grass_tile_centres_at_least_3000_apart() {
+    let world = World::new(7);
+    for (index, &target) in TARGETS.iter().enumerate() {
+        let tile = target.tile();
+        assert_eq!(
+            target,
+            Pos::tile_center(tile),
+            "target {index} is not a tile centre"
+        );
+        assert_eq!(
+            world.map.terrain(tile),
+            Some(Terrain::Grass),
+            "target {index} is not on open grass"
+        );
+        for (other_index, &other) in TARGETS.iter().enumerate().skip(index + 1) {
+            let apart = target.dist(other);
+            assert!(
+                apart >= 3000,
+                "targets {index} and {other_index} are only {apart} apart"
+            );
+        }
+    }
 }
 
 #[test]
@@ -81,7 +121,8 @@ fn commands_start_on_first_tick_of_turn_two_and_units_arrive() {
     assert_eq!(session.tick_in_turn(), 0);
     assert_eq!(session.pending_bundle_len(0), 0);
     assert_eq!(session.pending_bundle_len(1), 0);
-    assert_eq!(session.pending_bundle_len(INPUT_DELAY_TURNS), 1);
+    // The single submission carries one `Move` per settler (four commands).
+    assert_eq!(session.pending_bundle_len(INPUT_DELAY_TURNS), ids.len());
     assert_eq!(session.world().tick, 0);
 
     // Turn 0: advance_turn is exactly TURN_TICKS ticks; nothing moves.
@@ -99,7 +140,8 @@ fn commands_start_on_first_tick_of_turn_two_and_units_arrive() {
     assert_eq!(session.world().tick, 2 * TURN_TICKS);
     assert_eq!(session.turn(), 2);
     assert_eq!(session.tick_in_turn(), 0);
-    assert_eq!(session.pending_bundle_len(2), 1);
+    assert_eq!(session.pending_bundle_len(2), ids.len());
+    assert_eq!(positions(&session, &ids), spawns);
 
     // First tick of turn 2 consumes the bundle and movement runs in the same
     // step, so every unit is displaced after exactly this tick.
@@ -109,48 +151,64 @@ fn commands_start_on_first_tick_of_turn_two_and_units_arrive() {
     assert_eq!(session.world().tick, 2 * TURN_TICKS + 1);
     let mut previous = positions(&session, &ids);
     let mut ticks = 2 * TURN_TICKS + 1;
-    for (spawn, now) in spawns.iter().zip(&previous) {
-        assert_ne!(now, spawn, "unit did not move on the first tick of turn 2");
-        // Distances use the same integer isqrt metric as the movement rule.
+    for (index, (spawn, now)) in spawns.iter().zip(&previous).enumerate() {
+        assert_ne!(
+            now, spawn,
+            "unit {index} did not move on the first tick of turn 2"
+        );
+        let moved = now.dist(*spawn);
         assert!(
-            now.dist(*spawn) <= SETTLER_STEP,
-            "unit moved more than 45 in its first tick"
+            moved <= SETTLER_STEP,
+            "unit {index} moved {moved} position units in its first tick (max {SETTLER_STEP})"
         );
     }
 
     let arrived_at = loop {
-        if all_arrived_and_idle(&session, &ids) {
+        if all_arrived(&session, &ids) {
             break ticks;
         }
         assert!(
             ticks < 300,
-            "units did not reach the target within 300 ticks"
+            "units did not all reach their targets within 300 ticks"
         );
         session.step_tick(&mut events);
         ticks += 1;
         let now = positions(&session, &ids);
         for (index, (current, before)) in now.iter().zip(&previous).enumerate() {
-            // The movement rule compares `isqrt(dx^2 + dy^2)` with the step, so
-            // the arrival tick clamps a floored distance of at most 45 (the
-            // true Euclidean distance can then be just under 46). Use the same
-            // floored distance here.
+            // One movement step is 45 position units per tick, measured with the
+            // same floored isqrt metric as the movement rule. No slack is allowed.
             let moved = current.dist(*before);
             assert!(
                 moved <= SETTLER_STEP,
-                "unit {index} moved {moved} position units in one tick (max 45)"
+                "unit {index} moved {moved} position units in one tick (max {SETTLER_STEP})"
             );
+        }
+        // A unit is idle only once it has arrived, and it must then be exactly
+        // on its target (an idle arrived unit is never pushed off it).
+        for (index, &id) in ids.iter().enumerate() {
+            let entity = session.world().entities.get(id).expect("unit alive");
+            if entity.unit.as_ref().map(|unit| unit.order) == Some(Order::Idle) {
+                assert_eq!(
+                    entity.pos, TARGETS[index],
+                    "unit {index} went idle away from its target"
+                );
+            }
         }
         previous = now;
     };
 
     assert!(arrived_at <= 300);
-    assert!(all_arrived_and_idle(&session, &ids));
+    assert!(all_arrived(&session, &ids));
     assert_eq!(session.world().tick, ticks);
     assert_eq!(session.turn(), ticks / TURN_TICKS);
     assert_eq!(session.tick_in_turn(), ticks % TURN_TICKS);
-    for &id in &ids {
+    for (index, &id) in ids.iter().enumerate() {
         let entity = session.world().entities.get(id).expect("unit alive");
-        assert_eq!(entity.pos, TARGET);
+        assert_eq!(
+            entity.pos, TARGETS[index],
+            "unit {index} ended at {:?}, not at its target {:?}",
+            entity.pos, TARGETS[index]
+        );
         assert_eq!(
             entity.unit.as_ref().map(|unit| unit.order),
             Some(Order::Idle)
