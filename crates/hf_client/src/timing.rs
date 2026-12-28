@@ -36,6 +36,16 @@ impl FixedClock {
         self.tick = self.tick.saturating_add(ticks);
         ticks
     }
+
+    /// Interpolation alpha for the time elapsed since the last tick, in 0..=255.
+    ///
+    /// At the instant a tick has run the alpha is 0 (render the previous
+    /// tick's positions) and it grows towards 255 as the next tick approaches.
+    /// A stalled accumulator clamps to 255 so entities are never left behind.
+    pub fn interp_alpha(&self) -> u8 {
+        let scaled = self.acc_ms.saturating_mul(255) / MS_PER_TICK;
+        scaled.min(255) as u8
+    }
 }
 
 impl Default for FixedClock {
@@ -125,5 +135,20 @@ mod tests {
         assert_eq!(clock.speed_permille, 1000);
         assert_eq!(clock.tick, 0);
         assert_eq!(clock.acc_ms, 0);
+    }
+
+    #[test]
+    fn interp_alpha_tracks_the_accumulator_between_ticks() {
+        let mut clock = FixedClock::new();
+        assert_eq!(clock.interp_alpha(), 0);
+        clock.advance(25);
+        assert_eq!(clock.interp_alpha(), 127);
+        clock.advance(24);
+        assert_eq!(clock.interp_alpha(), 249);
+        clock.advance(1);
+        assert_eq!(clock.tick, 1);
+        assert_eq!(clock.interp_alpha(), 0);
+        clock.advance(2000);
+        assert_eq!(clock.interp_alpha(), 255);
     }
 }

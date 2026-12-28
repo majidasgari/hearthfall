@@ -15,9 +15,31 @@ pub fn clamp_i32(v: i32, lo: i32, hi: i32) -> i32 {
     v.clamp(lo, hi)
 }
 
+/// 8-way facing from a delta: 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE (y grows south).
+/// (0,0) returns 0. Uses ratio tests: |dx| >= 2*|dy| -> E/W, |dy| >= 2*|dx| -> S/N, else diagonal.
+pub fn facing_from_delta(dx: i32, dy: i32) -> u8 {
+    if dx == 0 && dy == 0 {
+        return 0;
+    }
+    // Widen before taking the absolute value so `i32::MIN` cannot overflow.
+    let ax = i64::from(dx).abs();
+    let ay = i64::from(dy).abs();
+    if ax >= 2 * ay {
+        if dx > 0 { 0 } else { 4 }
+    } else if ay >= 2 * ax {
+        if dy > 0 { 2 } else { 6 }
+    } else if dx > 0 {
+        if dy > 0 { 1 } else { 7 }
+    } else if dy > 0 {
+        3
+    } else {
+        5
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{clamp_i32, isqrt};
+    use super::{clamp_i32, facing_from_delta, isqrt};
 
     #[test]
     fn isqrt_floors_and_handles_negatives() {
@@ -64,5 +86,45 @@ mod tests {
     fn clamp_with_inverted_bounds_does_not_panic() {
         assert_eq!(clamp_i32(5, 10, 0), 10);
         assert_eq!(clamp_i32(-100, i32::MAX, i32::MIN), i32::MAX);
+    }
+
+    #[test]
+    fn facing_uses_ratio_tests_for_eight_directions() {
+        // Cardinal directions, including zero deltas on the other axis.
+        assert_eq!(facing_from_delta(10, 0), 0);
+        assert_eq!(facing_from_delta(0, 10), 2);
+        assert_eq!(facing_from_delta(-10, 0), 4);
+        assert_eq!(facing_from_delta(0, -10), 6);
+        // Diagonals.
+        assert_eq!(facing_from_delta(10, 10), 1);
+        assert_eq!(facing_from_delta(-10, 10), 3);
+        assert_eq!(facing_from_delta(-10, -10), 5);
+        assert_eq!(facing_from_delta(10, -10), 7);
+        // The ratio boundaries decide between diagonal and cardinal.
+        assert_eq!(facing_from_delta(2, 1), 0);
+        assert_eq!(facing_from_delta(-2, 1), 4);
+        assert_eq!(facing_from_delta(1, 2), 2);
+        assert_eq!(facing_from_delta(1, -2), 6);
+        assert_eq!(facing_from_delta(3, 2), 1);
+        assert_eq!(facing_from_delta(4, 2), 0);
+        assert_eq!(facing_from_delta(2, 4), 2);
+        // Just inside the diagonal band on both sides.
+        assert_eq!(facing_from_delta(2, 3), 1);
+        assert_eq!(facing_from_delta(3, 4), 1);
+        // Small non-zero deltas are still diagonal unless one axis dominates.
+        assert_eq!(facing_from_delta(1, 1), 1);
+        assert_eq!(facing_from_delta(-1, -1), 5);
+        assert_eq!(facing_from_delta(1, 0), 0);
+    }
+
+    #[test]
+    fn facing_of_zero_is_east_and_extremes_do_not_overflow() {
+        assert_eq!(facing_from_delta(0, 0), 0);
+        assert_eq!(facing_from_delta(i32::MIN, 0), 4);
+        assert_eq!(facing_from_delta(0, i32::MIN), 6);
+        assert_eq!(facing_from_delta(i32::MAX, 1), 0);
+        assert_eq!(facing_from_delta(1, i32::MAX), 2);
+        assert_eq!(facing_from_delta(i32::MIN, i32::MIN), 5);
+        assert_eq!(facing_from_delta(i32::MAX, i32::MIN), 7);
     }
 }

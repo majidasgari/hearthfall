@@ -4,8 +4,10 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+hf_ai = { path = "../hf_ai" }
 hf_core = { path = "../hf_core" }
 hf_data = { path = "../hf_data" }
+hf_net = { path = "../hf_net" }
 hf_sim = { path = "../hf_sim" }
 macroquad = { workspace = true }
 serde = { workspace = true }

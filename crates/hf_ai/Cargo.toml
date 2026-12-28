@@ -2,3 +2,9 @@
 name = "hf_ai"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+hf_core = { path = "../hf_core" }
+hf_data = { path = "../hf_data" }
+hf_sim = { path = "../hf_sim" }
+serde = { workspace = true }

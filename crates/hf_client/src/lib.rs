@@ -5,6 +5,9 @@
 pub mod app;
 pub mod assets;
 pub mod camera;
+pub mod demo_map;
 pub mod iso;
 pub mod render;
+pub mod selection;
+pub mod sheet;
 pub mod timing;

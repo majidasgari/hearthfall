@@ -1,2 +1,6 @@
 #![deny(clippy::float_arithmetic)]
-//! hf_ai crate for Hearthfall.
+//! Hearthfall computer opponents and the match shell that owns the world.
+
+pub mod game;
+
+pub use game::Game;

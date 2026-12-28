@@ -1,30 +1,19 @@
-//! Client application state: demo maps, camera input and the fixed-step clock.
+//! Client application state: demo maps, camera input, selection and the fixed-step clock.
 
-use hf_core::Tile;
-use hf_sim::{Map, Terrain};
+use hf_ai::Game;
+use hf_core::{EntityId, PlayerId, Pos, TILE_POS, Tile, clamp_i32};
+use hf_net::LocalSession;
+use hf_sim::{Command, Map, SimEvent, World};
 use macroquad::prelude::*;
 
 use crate::camera::Camera;
+use crate::iso::{iso_to_pos, pos_to_iso};
+use crate::render::entities::{EntityView, Positions};
+use crate::selection::{Selection, unit_at_point, units_in_rect};
 use crate::timing::FixedClock;
 
-/// Built-in demo maps available from `--demo`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Demo {
-    Terrain,
-    Empty,
-    Sprites,
-}
-
-impl Demo {
-    /// Parses `--demo`; unknown values select the terrain demo.
-    pub fn parse(value: &str) -> Self {
-        match value {
-            "empty" => Self::Empty,
-            "sprites" => Self::Sprites,
-            _ => Self::Terrain,
-        }
-    }
-}
+pub use crate::demo_map::Demo;
+use crate::demo_map::demo_map as build_demo_map;
 
 /// Iso units per second for WASD and arrow-key panning (before the zoom division).
 const PAN_SPEED: f32 = 600.0;
@@ -32,6 +21,12 @@ const PAN_SPEED: f32 = 600.0;
 const EDGE_SCROLL_SPEED: f32 = 400.0;
 /// Distance in pixels from a screen edge that triggers edge scrolling.
 const EDGE_MARGIN: f32 = 20.0;
+/// Mouse travel in pixels that turns a left click into a box-selection drag.
+const DRAG_THRESHOLD: f32 = 4.0;
+/// First scripted destination of the match demo (position units).
+const FIRST_MOVE: Pos = Pos::new(25_000, 22_500);
+/// Second scripted destination of the match demo (position units).
+const SECOND_MOVE: Pos = Pos::new(28_500, 26_500);
 
 /// Everything the client shows for one local session.
 pub struct App {
@@ -40,162 +35,70 @@ pub struct App {
     pub camera: Camera,
     pub hover: Option<Tile>,
     pub selected: Option<Tile>,
+    /// Local turn-bundle session; present only in `--demo match`.
+    pub session: Option<LocalSession>,
+    pub selection: Selection,
+    pub positions: Positions,
+    pub view: EntityView,
     /// Previous mouse position while the middle button drags the camera.
     drag_prev: Option<(f32, f32)>,
+    /// Where the current left-button drag started.
+    select_drag: Option<(f32, f32)>,
+    scripted_first: bool,
+    scripted_second: bool,
+    settler_ids: Vec<EntityId>,
+    settler_spawns: Vec<Pos>,
 }
 
 impl App {
-    /// Creates the app for a demo map, with the camera centred on the map.
+    /// Creates the app for a demo map, with the camera framing the action.
     pub fn new(demo: Demo) -> Self {
-        let map = Self::demo_map(demo);
-        let mut camera = Camera::new(0.0, 0.0);
-        camera.focus_tile(Tile {
-            x: map.width() / 2,
-            y: map.height() / 2,
-        });
-        Self {
+        let map = build_demo_map(demo);
+        let (session, settler_ids, settler_spawns) = if demo == Demo::Match {
+            match_setup()
+        } else {
+            (None, Vec::new(), Vec::new())
+        };
+        let mut app = Self {
             clock: FixedClock::new(),
             map,
-            camera,
+            camera: Camera::new(0.0, 0.0),
             hover: None,
             selected: None,
+            session,
+            selection: Selection::default(),
+            positions: Positions::default(),
+            view: EntityView { anim_ms: 0 },
             drag_prev: None,
+            select_drag: None,
+            scripted_first: false,
+            scripted_second: false,
+            settler_ids,
+            settler_spawns,
+        };
+        if demo == Demo::Match {
+            // Frame the midpoint of the two scripted destinations.
+            let midpoint = Pos::new(
+                (FIRST_MOVE.x + SECOND_MOVE.x) / 2,
+                (FIRST_MOVE.y + SECOND_MOVE.y) / 2,
+            );
+            let (x, y) = pos_to_iso(midpoint.x, midpoint.y);
+            app.camera = Camera::new(x, y);
+        } else {
+            app.camera.focus_tile(Tile {
+                x: app.map.width() / 2,
+                y: app.map.height() / 2,
+            });
         }
+        app
     }
 
     /// Builds one of the deterministic demo maps.
     pub fn demo_map(demo: Demo) -> Map {
-        match demo {
-            Demo::Empty | Demo::Sprites => Map::new(40, 40, Terrain::Grass),
-            Demo::Terrain => Self::terrain_demo(),
-        }
+        build_demo_map(demo)
     }
 
-    /// The 64x64 terrain showcase: grass base, dirt, sand, snow, lake, road and hills.
-    fn terrain_demo() -> Map {
-        let mut map = Map::new(64, 64, Terrain::Grass);
-
-        // Dirt patch: rows 4..12, cols 4..14.
-        for y in 4..12u16 {
-            for x in 4..14u16 {
-                map.set_terrain(Tile { x, y }, Terrain::Dirt);
-            }
-        }
-
-        // Sand strip: cols 30..40, rows 4..20.
-        for y in 4..20u16 {
-            for x in 30..40u16 {
-                map.set_terrain(Tile { x, y }, Terrain::Sand);
-            }
-        }
-
-        // Snow block: rows 0..10, cols 48..64, elevation 6 at the north edge down to 3.
-        for y in 0..10u16 {
-            let elevation = (6 - y / 3) as u8;
-            for x in 48..64u16 {
-                let t = Tile { x, y };
-                map.set_terrain(t, Terrain::Snow);
-                map.set_elevation(t, elevation);
-            }
-        }
-
-        Self::paint_lake(&mut map);
-
-        // Road, two tiles wide, diagonally from (6, 6) to (40, 40).
-        for i in 0..=34u16 {
-            map.set_terrain(Tile { x: 6 + i, y: 6 + i }, Terrain::Road);
-            map.set_terrain(Tile { x: 7 + i, y: 6 + i }, Terrain::Road);
-        }
-
-        // Two hills: elevation 4 at the centre down to 1 on the outer ring.
-        for (hx, hy) in [(46i32, 40i32), (24, 24)] {
-            for y in (hy - 3)..=(hy + 3) {
-                for x in (hx - 3)..=(hx + 3) {
-                    let ring = (x - hx).abs().max((y - hy).abs());
-                    if ring > 3 {
-                        continue;
-                    }
-                    let (Ok(tx), Ok(ty)) = (u16::try_from(x), u16::try_from(y)) else {
-                        continue;
-                    };
-                    map.set_elevation(Tile { x: tx, y: ty }, (4 - ring) as u8);
-                }
-            }
-        }
-
-        map
-    }
-
-    /// Deep-water ellipse at (16, 46) with radii 7x5, a shallows ring and a sand shore.
-    fn paint_lake(map: &mut Map) {
-        const CENTER_X: i32 = 16;
-        const CENTER_Y: i32 = 46;
-        const RADIUS_X: i32 = 7;
-        const RADIUS_Y: i32 = 5;
-
-        for y in (CENTER_Y - RADIUS_Y - 1)..=(CENTER_Y + RADIUS_Y + 1) {
-            for x in (CENTER_X - RADIUS_X - 1)..=(CENTER_X + RADIUS_X + 1) {
-                let (Ok(tx), Ok(ty)) = (u16::try_from(x), u16::try_from(y)) else {
-                    continue;
-                };
-                let t = Tile { x: tx, y: ty };
-                if !map.in_bounds(t) {
-                    continue;
-                }
-                let dx = x - CENTER_X;
-                let dy = y - CENTER_Y;
-                if Self::in_ellipse(dx, dy, RADIUS_X, RADIUS_Y) {
-                    map.set_terrain(t, Terrain::DeepWater);
-                } else if Self::in_ellipse(dx, dy, RADIUS_X + 1, RADIUS_Y + 1) {
-                    map.set_terrain(t, Terrain::Shallows);
-                }
-            }
-        }
-
-        // Any dry tile that touches shallows becomes sand.
-        let mut shore = Vec::new();
-        for y in 0..map.height() {
-            for x in 0..map.width() {
-                let t = Tile { x, y };
-                if map.terrain(t).is_some_and(Terrain::is_water) {
-                    continue;
-                }
-                if Self::touches_shallows(map, t) {
-                    shore.push(t);
-                }
-            }
-        }
-        for t in shore {
-            map.set_terrain(t, Terrain::Sand);
-        }
-    }
-
-    /// Integer ellipse test: `(dx/rx)^2 + (dy/ry)^2 <= 1` without floats.
-    fn in_ellipse(dx: i32, dy: i32, rx: i32, ry: i32) -> bool {
-        dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry
-    }
-
-    /// True when one of the eight neighbours of `t` is shallows.
-    fn touches_shallows(map: &Map, t: Tile) -> bool {
-        for dy in -1i32..=1 {
-            for dx in -1i32..=1 {
-                if dx == 0 && dy == 0 {
-                    continue;
-                }
-                let nx = t.x as i32 + dx;
-                let ny = t.y as i32 + dy;
-                let (Ok(nx), Ok(ny)) = (u16::try_from(nx), u16::try_from(ny)) else {
-                    continue;
-                };
-                if map.terrain(Tile { x: nx, y: ny }) == Some(Terrain::Shallows) {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
-    /// Handles keyboard, edge, middle-drag, wheel and click input on the real window.
+    /// Handles keyboard, edge, middle-drag, wheel, selection and order input.
     pub fn handle_input(&mut self, vp: (f32, f32)) {
         let dt = get_frame_time();
         let zoom = self.camera.zoom;
@@ -257,66 +160,213 @@ impl App {
 
         let tile = self.camera.tile_under(mouse, vp);
         self.hover = self.map.in_bounds(tile).then_some(tile);
-        if is_mouse_button_pressed(MouseButton::Left) && self.map.in_bounds(tile) {
+
+        let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+        if is_mouse_button_pressed(MouseButton::Left) {
+            self.select_drag = Some(mouse);
+        }
+        if is_mouse_button_released(MouseButton::Left)
+            && let Some(start) = self.select_drag.take()
+        {
+            let dx = mouse.0 - start.0;
+            let dy = mouse.1 - start.1;
+            if dx * dx + dy * dy >= DRAG_THRESHOLD * DRAG_THRESHOLD {
+                let rect = (
+                    start.0.min(mouse.0),
+                    start.1.min(mouse.1),
+                    start.0.max(mouse.0),
+                    start.1.max(mouse.1),
+                );
+                self.box_select(rect, vp, shift);
+            } else {
+                self.click_select(mouse, tile, vp, shift);
+            }
+        }
+        if is_mouse_button_pressed(MouseButton::Right) {
+            self.order_move(mouse, vp);
+        }
+    }
+
+    /// Left click: replace the selection with the own unit under the cursor,
+    /// toggle it with shift, or clear on empty ground without shift.
+    fn click_select(&mut self, mouse: (f32, f32), tile: Tile, vp: (f32, f32), shift: bool) {
+        if self.map.in_bounds(tile) {
             self.selected = Some(tile);
         }
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        let owner = session.local_player();
+        match unit_at_point(session.world(), &self.camera, vp, mouse, owner) {
+            Some(id) => self.selection.click(id, shift),
+            None if !shift => self.selection.clear(),
+            None => {}
+        }
+    }
+
+    /// Left drag release: shift adds the box's units, otherwise it replaces.
+    fn box_select(&mut self, rect: (f32, f32, f32, f32), vp: (f32, f32), shift: bool) {
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        let owner = session.local_player();
+        let ids = units_in_rect(session.world(), &self.camera, vp, rect, owner);
+        if shift {
+            self.selection.add(&ids);
+        } else {
+            self.selection.clear();
+            self.selection.add(&ids);
+        }
+    }
+
+    /// Right click: order the selected units to the ground position under the
+    /// cursor, clamped to the map bounds.
+    fn order_move(&mut self, mouse: (f32, f32), vp: (f32, f32)) {
+        if self.selection.is_empty() {
+            return;
+        }
+        let iso = self.camera.iso_of_screen(mouse, vp);
+        let (px, py) = iso_to_pos(iso.0, iso.1);
+        let max_x = i32::from(self.map.width()) * TILE_POS;
+        let max_y = i32::from(self.map.height()) * TILE_POS;
+        let to = Pos::new(
+            clamp_i32(px.round() as i32, 0, max_x),
+            clamp_i32(py.round() as i32, 0, max_y),
+        );
+        let units = self.selection.units.clone();
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        session.submit(vec![Command::Move {
+            units,
+            to,
+            queue: false,
+        }]);
+    }
+
+    /// Runs one simulation tick, including the scripted match demo triggers.
+    pub fn sim_tick(&mut self, events: &mut Vec<SimEvent>) {
+        let Some((turn, tick_in_turn)) = self
+            .session
+            .as_ref()
+            .map(|session| (session.turn(), session.tick_in_turn()))
+        else {
+            return;
+        };
+
+        // First tick of turn 0: box-select the six settlers and order the first move.
+        if !self.scripted_first && turn == 0 && tick_in_turn == 0 {
+            self.scripted_first = true;
+            self.selection.add(&self.settler_ids);
+            self.submit_settlers(FIRST_MOVE);
+        }
+        // First tick of turn 3: order the same six settlers to the second destination.
+        if !self.scripted_second && turn == 3 && tick_in_turn == 0 {
+            self.scripted_second = true;
+            self.submit_settlers(SECOND_MOVE);
+        }
+
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        self.positions.snapshot(session.world());
+        session.step_tick(events);
+        self.selection.retain_alive(session.world());
+    }
+
+    /// Queues a Move for the six demo settlers; does nothing without them.
+    fn submit_settlers(&mut self, to: Pos) {
+        if self.settler_ids.is_empty() {
+            return;
+        }
+        let units = self.settler_ids.clone();
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        session.submit(vec![Command::Move {
+            units,
+            to,
+            queue: false,
+        }]);
+    }
+
+    /// Draws the 1 px white rubber band while a left-button drag is active.
+    pub fn draw_drag_rect(&self) {
+        let Some(start) = self.select_drag else {
+            return;
+        };
+        let mouse = mouse_position();
+        let dx = mouse.0 - start.0;
+        let dy = mouse.1 - start.1;
+        if dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD {
+            return;
+        }
+        draw_rectangle_lines(
+            start.0.min(mouse.0),
+            start.1.min(mouse.1),
+            dx.abs(),
+            dy.abs(),
+            1.0,
+            WHITE,
+        );
+    }
+
+    /// The summary line printed once when the scripted match demo ends.
+    pub fn match_summary(&self) -> Option<String> {
+        let session = self.session.as_ref()?;
+        let world = session.world();
+        let moved = self
+            .settler_ids
+            .iter()
+            .zip(&self.settler_spawns)
+            .filter(|&(id, spawn)| {
+                world
+                    .entities
+                    .get(*id)
+                    .is_some_and(|entity| entity.pos != *spawn)
+            })
+            .count();
+        Some(format!(
+            "demo match: units {} selected {} ticks {} moved {}",
+            world.entities.len(),
+            self.selection.len(),
+            world.tick,
+            moved
+        ))
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn empty_demo_is_flat_grass() {
-        let map = App::demo_map(Demo::Empty);
-        assert_eq!((map.width(), map.height()), (40, 40));
-        for y in 0..map.height() {
-            for x in 0..map.width() {
-                let t = Tile { x, y };
-                assert_eq!(map.terrain(t), Some(Terrain::Grass));
-                assert_eq!(map.elevation(t), Some(0));
+/// Spawns the scripted match army for player 0 on a deterministic 4-wide grid
+/// starting at tile (20, 20): 6 settlers, 4 levy, 2 bowmen, 2 outriders, 1 knight.
+fn match_setup() -> (Option<LocalSession>, Vec<EntityId>, Vec<Pos>) {
+    const ROSTER: [(&str, usize); 5] = [
+        ("settler", 6),
+        ("levy", 4),
+        ("bowman", 2),
+        ("outrider", 2),
+        ("knight", 1),
+    ];
+    let mut world = World::new(7);
+    let mut settler_ids = Vec::new();
+    let mut settler_spawns = Vec::new();
+    let mut spawn_count = 0usize;
+    for (key, count) in ROSTER {
+        let Some(def) = world.data.unit_key(key) else {
+            continue;
+        };
+        for _ in 0..count {
+            let x = 20 + (spawn_count % 4) as u16;
+            let y = 20 + (spawn_count / 4) as u16;
+            let pos = Pos::tile_center(Tile { x, y });
+            if let Some(id) = world.spawn_unit(def, PlayerId(0), pos) {
+                if key == "settler" {
+                    settler_ids.push(id);
+                    settler_spawns.push(pos);
+                }
+                spawn_count += 1;
             }
         }
     }
-
-    #[test]
-    fn demo_parse_recognizes_sprites() {
-        assert_eq!(Demo::parse("terrain"), Demo::Terrain);
-        assert_eq!(Demo::parse("empty"), Demo::Empty);
-        assert_eq!(Demo::parse("sprites"), Demo::Sprites);
-        assert_eq!(Demo::parse("something else"), Demo::Terrain);
-    }
-
-    #[test]
-    fn terrain_demo_has_all_features() {
-        let map = App::demo_map(Demo::Terrain);
-        assert_eq!((map.width(), map.height()), (64, 64));
-        let tile = |x, y| Tile { x, y };
-
-        // Dirt patch and sand strip.
-        assert_eq!(map.terrain(tile(4, 4)), Some(Terrain::Dirt));
-        assert_eq!(map.terrain(tile(13, 11)), Some(Terrain::Dirt));
-        assert_eq!(map.terrain(tile(30, 4)), Some(Terrain::Sand));
-
-        // Snow block, elevation rising towards the north.
-        assert_eq!(map.terrain(tile(48, 0)), Some(Terrain::Snow));
-        assert_eq!(map.elevation(tile(48, 0)), Some(6));
-        assert_eq!(map.elevation(tile(48, 9)), Some(3));
-
-        // Lake: deep water, shallows ring and sand shore.
-        assert_eq!(map.terrain(tile(16, 46)), Some(Terrain::DeepWater));
-        assert_eq!(map.terrain(tile(16, 40)), Some(Terrain::Shallows));
-        assert_eq!(map.terrain(tile(16, 39)), Some(Terrain::Sand));
-
-        // Two-tile-wide road on the diagonal.
-        assert_eq!(map.terrain(tile(6, 6)), Some(Terrain::Road));
-        assert_eq!(map.terrain(tile(7, 6)), Some(Terrain::Road));
-        assert_eq!(map.terrain(tile(40, 40)), Some(Terrain::Road));
-
-        // Hills: elevation 4 at the centre, 1 on the outer ring.
-        assert_eq!(map.elevation(tile(46, 40)), Some(4));
-        assert_eq!(map.elevation(tile(24, 24)), Some(4));
-        assert_eq!(map.elevation(tile(49, 40)), Some(1));
-    }
+    let session = LocalSession::new(Game::from_world(world), PlayerId(0));
+    (Some(session), settler_ids, settler_spawns)
 }

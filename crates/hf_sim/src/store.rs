@@ -56,6 +56,7 @@ impl EntityStore {
             owner,
             pos,
             hp,
+            unit: None,
         });
         id
     }

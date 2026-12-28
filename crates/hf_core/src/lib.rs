@@ -17,7 +17,7 @@ pub use consts::{
     TURN_TICKS,
 };
 pub use ids::{DefId, EntityId, PlayerId};
-pub use math::{clamp_i32, isqrt};
+pub use math::{clamp_i32, facing_from_delta, isqrt};
 pub use pos::{Pos, Tile};
 pub use resource::Resource;
 pub use rng::Pcg32;

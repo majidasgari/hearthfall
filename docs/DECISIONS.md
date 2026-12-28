@@ -50,3 +50,35 @@
   buildings in 720 px.
 - 2026-12-28 — task 3.2 — macroquad 0.4.16 `Image::export_png` flips rows, so `gen_assets` reverses the
   top-down canvas rows before exporting; the PNG on disk and the client's `load_texture` output are upright.
+- 2026-12-28 — tasks 4.1–4.3 — `World` keeps its existing `map: Map` field next to the new `data: GameData`;
+  the phase-05 contract excerpt lists only the fields it changes, and phase 06's pathing reads `world.map`.
+  `World::new` caches the embedded `load_default()` result in a `OnceLock` and clones it per world; should the
+  embedded data ever fail to load, `World::new` falls back to an empty `GameData` instead of panicking. The
+  definitions are part of the serialized world and therefore part of the checksum.
+- 2026-12-28 — tasks 4.1–4.3 — `Command::Move` / `Command::Stop` replace the unit's current order immediately;
+  the `queue` flag is ignored until M19. `apply_command` returns `true` when at least one owned unit with unit
+  state received the order (duplicate ids and re-applying the same order still count; non-unit entities and
+  other-owner/stale/unknown ids are ignored).
+- 2026-12-28 — tasks 4.1–4.3 — the phase-05 closed contract for `draw_units` has no interpolation-alpha
+  parameter, so `Positions` stores the current alpha (default 255, set by `App` from the new
+  `FixedClock::interp_alpha()` after each frame) and `draw_units` reads it through `Positions::alpha()`.
+  `Positions::pos_of` still takes an explicit alpha, and a dead entity's last snapshotted position is returned
+  (an entity never seen before uses `Pos::default()`).
+- 2026-12-28 — tasks 4.1–4.3 — selection hit tests use the unit's ground anchor `pos_to_iso(pos)` mapped
+  through the camera, not the sprite centre 24 px above it, because the closed selection API has no atlas or
+  frame height. A click on empty ground clears only without shift; shift+box adds to the selection, while a
+  plain box replaces it. The scripted match demo starts the camera on the midpoint of its two destinations so
+  the spawns and both moves stay in view.
+- 2026-12-28 — tasks 4.1–4.3 — the movement rule compares the floored `isqrt` distance with the step, so an
+  arrival tick that clamps `pos = to` can cover up to just under `step + 1` Euclidean position units (the
+  phase-05 integration test therefore asserts the same floored distance of at most 45). No AI exists yet;
+  the `Game::step` hook runs for player slot `tick % 10` when that is a valid slot, ready for phase 18's
+  `tick % 10 == player_index` rule.
+- 2026-12-28 — tasks 4.1–4.3 — the phase scope line mentions control groups under 4.3, but the closed
+  contract and parent glue define no control-group API or key bindings; control groups remain for M19
+  (phase 20, Ctrl+0..9) and nothing extra was invented here. Shared-manifest/module edits and the file splits
+  needed to keep every file under 400 lines: parent edited `hf_sim/src/store.rs` (`unit: None` on insert),
+  `hf_sim/Cargo.toml`, `hf_core/src/lib.rs`, `hf_client/Cargo.toml`, `hf_client/src/lib.rs`,
+  `hf_client/src/timing.rs`; `hf_client/src/demo_map.rs` (Demo enum + maps moved out of `app.rs`),
+  `hf_client/src/sheet.rs` (sprites-demo drawing moved out of `main.rs`) and `hf_client/tests/app_match.rs`
+  (headless scripted-demo tests) are new parent files.

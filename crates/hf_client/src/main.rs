@@ -3,27 +3,16 @@
 use std::io::Write;
 
 use hf_client::app::{App, Demo};
-use hf_client::assets::{Atlas, load_atlas};
+use hf_client::assets::load_atlas;
+use hf_client::render::entities::draw_units;
 use hf_client::render::minimap::Minimap;
 use hf_client::render::terrain;
-use hf_data::{BuildingDef, GameData};
+use hf_client::sheet;
 use macroquad::prelude::*;
 
 const DEFAULT_WIDTH: i32 = 1280;
 const DEFAULT_HEIGHT: i32 = 720;
 const DEFAULT_FRAMES: u32 = 30;
-/// Width of one unit cell at scale 2 (a 32x48 frame drawn at 64x96).
-const UNIT_CELL_W: f32 = 64.0;
-/// Height of one unit row including room for a two-line id label.
-const UNIT_ROW_H: f32 = 124.0;
-/// Margin kept clear around the sprite sheet.
-const SHEET_MARGIN: f32 = 16.0;
-/// Unit frames are drawn at double size.
-const UNIT_SCALE: f32 = 2.0;
-/// Building frames are drawn at half size.
-const BUILDING_SCALE: f32 = 0.5;
-/// Font size of the unit id labels.
-const LABEL_SIZE: u16 = 10;
 
 /// Hand-parsed command line flags.
 struct Cli {
@@ -34,6 +23,8 @@ struct Cli {
     assets: Option<String>,
     width: i32,
     height: i32,
+    /// When set, every frame advances the simulation clock by this many ms.
+    fixed_dt: Option<u32>,
 }
 
 impl Cli {
@@ -47,6 +38,7 @@ impl Cli {
             assets: None,
             width: DEFAULT_WIDTH,
             height: DEFAULT_HEIGHT,
+            fixed_dt: None,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -69,6 +61,11 @@ impl Cli {
                 "--assets" => {
                     if let Some(dir) = args.next() {
                         cli.assets = Some(dir);
+                    }
+                }
+                "--fixed-dt" => {
+                    if let Some(ms) = args.next().and_then(|value| value.parse().ok()) {
+                        cli.fixed_dt = Some(ms);
                     }
                 }
                 "--click" => {
@@ -126,7 +123,7 @@ fn window_conf() -> Conf {
     }
 }
 
-/// Draws the two HUD text lines.
+/// Draws the HUD lines: FPS, tick/turn/selection, and the hovered tile.
 fn draw_hud(app: &App, vp: (f32, f32)) {
     let top = format!(
         "FPS {}  tick {}  zoom {:.2}",
@@ -136,6 +133,13 @@ fn draw_hud(app: &App, vp: (f32, f32)) {
     );
     draw_text(&top, 8.0, 20.0, 20.0, WHITE);
 
+    let (tick, turn) = match app.session.as_ref() {
+        Some(session) => (session.world().tick, session.turn()),
+        None => (app.clock.tick, 0),
+    };
+    let status = format!("tick {tick} turn {turn} selected {}", app.selection.len());
+    draw_text(&status, 8.0, 44.0, 20.0, WHITE);
+
     if let Some(tile) = app.hover.or(app.selected)
         && let Some(terrain) = app.map.terrain(tile)
     {
@@ -144,159 +148,34 @@ fn draw_hud(app: &App, vp: (f32, f32)) {
     }
 }
 
-/// Prints one line for every frame key the sprite demo needs but the atlas lacks.
-fn report_missing_frames(atlas: &Atlas, data: &GameData) {
-    for unit in data.units() {
-        let key = format!("unit/{}/idle/0/0", unit.key);
-        if atlas.frame(&key).is_none() {
-            println!("missing frame: {key}");
+/// Loads the sprite sheet for the sprites demo (returning the unit data too).
+async fn load_sprite_demo(assets_dir: &str) -> (hf_client::assets::Atlas, hf_data::GameData) {
+    let atlas = match load_atlas(assets_dir).await {
+        Ok(atlas) => atlas,
+        Err(error) => {
+            eprintln!("failed to load atlas: {error}");
+            std::process::exit(1);
         }
-    }
-    for building in data.buildings() {
-        let key = format!("building/{}/2/0", building.key);
-        if atlas.frame(&key).is_none() {
-            println!("missing frame: {key}");
+    };
+    let data = match hf_data::load_default() {
+        Ok(data) => data,
+        Err(error) => {
+            eprintln!("failed to load game data: {error}");
+            std::process::exit(1);
         }
-    }
+    };
+    sheet::report_missing_frames(&atlas, &data);
+    (atlas, data)
 }
 
-/// Draws a magenta placeholder for a frame the atlas does not contain.
-fn draw_placeholder(cx: f32, cy: f32, w: f32, h: f32) {
-    let x = cx - w / 2.0;
-    let y = cy - h / 2.0;
-    draw_rectangle(x, y, w, h, MAGENTA);
-    draw_rectangle_lines(x, y, w, h, 2.0, WHITE);
-}
-
-/// Draws a unit id in small white text, splitting it at `_` when it is too wide.
-fn draw_unit_label(key: &str, centre_x: f32, top: f32) {
-    let font = f32::from(LABEL_SIZE);
-    let baseline = top + 48.0 + 48.0 + 12.0;
-    let text_width = measure_text(key, None, LABEL_SIZE, 1.0).width;
-    if text_width <= UNIT_CELL_W - 2.0 {
-        draw_text(key, centre_x - text_width / 2.0, baseline, font, WHITE);
-        return;
-    }
-    if let Some((first, rest)) = key.split_once('_') {
-        let first_line = format!("{first}_");
-        let first_width = measure_text(&first_line, None, LABEL_SIZE, 1.0).width;
-        draw_text(
-            &first_line,
-            centre_x - first_width / 2.0,
-            baseline,
-            font,
-            WHITE,
-        );
-        let rest_width = measure_text(rest, None, LABEL_SIZE, 1.0).width;
-        draw_text(
-            rest,
-            centre_x - rest_width / 2.0,
-            baseline + f32::from(LABEL_SIZE) + 2.0,
-            font,
-            WHITE,
-        );
-    } else {
-        draw_text(key, centre_x - text_width / 2.0, baseline, font, WHITE);
-    }
-}
-
-/// Scaled size of one building frame.
-fn building_frame_size(building: &BuildingDef) -> (f32, f32) {
-    let span = f32::from(building.w) + f32::from(building.h);
-    (
-        span * 32.0 * BUILDING_SCALE,
-        (span * 16.0 + 32.0) * BUILDING_SCALE,
-    )
-}
-
-/// Draws all unit idle frames (wrapped rows) and the building stage-2 frames.
-fn draw_sprites(atlas: &Atlas, data: &GameData, vp: (f32, f32)) {
-    draw_text(
-        format!("atlas frames: {}", atlas.len()),
-        16.0,
-        34.0,
-        28.0,
-        WHITE,
-    );
-
-    let columns = (((vp.0 - 2.0 * SHEET_MARGIN) / UNIT_CELL_W).floor() as usize).clamp(1, 19);
-    let sheet_width = columns as f32 * UNIT_CELL_W;
-    let start_x = ((vp.0 - sheet_width) / 2.0).max(SHEET_MARGIN);
-    let top = 48.0;
-
-    for (index, unit) in data.units().enumerate() {
-        let row = index / columns;
-        let column = index % columns;
-        let cx = start_x + column as f32 * UNIT_CELL_W + UNIT_CELL_W / 2.0;
-        let row_top = top + row as f32 * UNIT_ROW_H;
-        let cy = row_top + 48.0;
-        let key = format!("unit/{}/idle/0/0", unit.key);
-        if atlas.frame(&key).is_some() {
-            atlas.draw(&key, cx, cy, UNIT_SCALE, WHITE);
-        } else {
-            draw_placeholder(cx, cy, 32.0 * UNIT_SCALE, 48.0 * UNIT_SCALE);
+/// Loads the atlas for the match demo, exiting with a message when it is missing.
+async fn load_match_atlas(assets_dir: &str) -> hf_client::assets::Atlas {
+    match load_atlas(assets_dir).await {
+        Ok(atlas) => atlas,
+        Err(error) => {
+            eprintln!("failed to load atlas: {error}");
+            std::process::exit(1);
         }
-        draw_unit_label(&unit.key, cx, row_top);
-    }
-
-    let unit_rows = data.unit_count().div_ceil(columns);
-    let minimum_top = top + unit_rows as f32 * UNIT_ROW_H + 20.0;
-    draw_buildings(atlas, data, vp, minimum_top);
-}
-
-/// Draws all 25 building frames in wrapped rows anchored near the bottom of the screen.
-fn draw_buildings(atlas: &Atlas, data: &GameData, vp: (f32, f32), minimum_top: f32) {
-    let buildings: Vec<&BuildingDef> = data.buildings().collect();
-    let max_width = (vp.0 - 2.0 * SHEET_MARGIN).max(UNIT_CELL_W);
-    let mut rows: Vec<Vec<usize>> = Vec::new();
-    let mut row: Vec<usize> = Vec::new();
-    let mut row_width = 0.0;
-    for (index, building) in buildings.iter().enumerate() {
-        let (width, _) = building_frame_size(building);
-        if !row.is_empty() && row_width + width > max_width {
-            rows.push(std::mem::take(&mut row));
-            row_width = 0.0;
-        }
-        row_width += width;
-        row.push(index);
-    }
-    if !row.is_empty() {
-        rows.push(row);
-    }
-
-    let row_heights: Vec<f32> = rows
-        .iter()
-        .map(|row| {
-            row.iter()
-                .map(|&index| building_frame_size(buildings[index]).1)
-                .fold(0.0, f32::max)
-        })
-        .collect();
-    let gap = 12.0;
-    let sheet_height: f32 =
-        row_heights.iter().sum::<f32>() + gap * rows.len().saturating_sub(1) as f32;
-    let mut y = (vp.1 - 12.0 - sheet_height).max(minimum_top);
-
-    for (row, row_height) in rows.iter().zip(row_heights) {
-        let width: f32 = row
-            .iter()
-            .map(|&index| building_frame_size(buildings[index]).0)
-            .sum();
-        let mut x = ((vp.0 - width) / 2.0).max(SHEET_MARGIN);
-        for &index in row {
-            let building = buildings[index];
-            let (frame_width, _) = building_frame_size(building);
-            let cx = x + frame_width / 2.0;
-            let cy = y + row_height / 2.0;
-            let key = format!("building/{}/2/0", building.key);
-            if atlas.frame(&key).is_some() {
-                atlas.draw(&key, cx, cy, BUILDING_SCALE, WHITE);
-            } else {
-                draw_placeholder(cx, cy, frame_width, row_height);
-            }
-            x += frame_width;
-        }
-        y += row_height + gap;
     }
 }
 
@@ -307,28 +186,22 @@ async fn main() {
     let mut app = App::new(cli.demo);
     let minimap = Minimap::build(&app.map);
     let sprite_demo = cli.demo == Demo::Sprites;
+    let match_demo = cli.demo == Demo::Match;
+
     let sprite_sheet = if sprite_demo {
-        let atlas = match load_atlas(&assets_dir).await {
-            Ok(atlas) => atlas,
-            Err(error) => {
-                eprintln!("failed to load atlas: {error}");
-                std::process::exit(1);
-            }
-        };
-        let data = match hf_data::load_default() {
-            Ok(data) => data,
-            Err(error) => {
-                eprintln!("failed to load game data: {error}");
-                std::process::exit(1);
-            }
-        };
-        report_missing_frames(&atlas, &data);
-        Some((atlas, data))
+        Some(load_sprite_demo(&assets_dir).await)
     } else {
         None
     };
+    let atlas = if match_demo {
+        Some(load_match_atlas(&assets_dir).await)
+    } else {
+        None
+    };
+
     let screenshot = cli.screenshot.as_deref();
     let mut frame: u32 = 0;
+    let mut events = Vec::new();
 
     loop {
         let vp = (screen_width(), screen_height());
@@ -347,13 +220,33 @@ async fn main() {
             println!("click screen ({sx},{sy}) -> tile ({},{})", tile.x, tile.y);
         }
 
-        let ticks = app.clock.advance((get_frame_time() * 1000.0) as u32);
-        let _ = ticks;
+        let dt_ms = cli.fixed_dt.unwrap_or((get_frame_time() * 1000.0) as u32);
+        let ticks = app.clock.advance(dt_ms);
+        app.view.anim_ms = app.view.anim_ms.wrapping_add(dt_ms);
+        events.clear();
+        for _ in 0..ticks {
+            app.sim_tick(&mut events);
+        }
+        app.positions.set_alpha(app.clock.interp_alpha());
 
         if let Some((atlas, data)) = &sprite_sheet {
-            draw_sprites(atlas, data, vp);
+            sheet::draw_sprites(atlas, data, vp);
         } else {
             terrain::draw_world(&app.map, &app.camera, vp, app.hover, app.selected);
+            if let Some(atlas) = &atlas
+                && let Some(session) = app.session.as_ref()
+            {
+                draw_units(
+                    session.world(),
+                    atlas,
+                    &app.camera,
+                    vp,
+                    &app.selection,
+                    &app.positions,
+                    app.view.anim_ms,
+                );
+            }
+            app.draw_drag_rect();
             minimap.draw(&app.camera, vp);
             draw_hud(&app, vp);
         }
@@ -367,6 +260,9 @@ async fn main() {
                 "screenshot written: {} ({}x{})",
                 path, image.width, image.height
             );
+            if let Some(line) = app.match_summary() {
+                println!("{line}");
+            }
             let _ = std::io::stdout().flush();
             std::process::exit(0);
         }

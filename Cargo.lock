@@ -235,13 +235,21 @@ dependencies = [
 [[package]]
 name = "hf_ai"
 version = "0.1.0"
+dependencies = [
+ "hf_core",
+ "hf_data",
+ "hf_sim",
+ "serde",
+]
 
 [[package]]
 name = "hf_client"
 version = "0.1.0"
 dependencies = [
+ "hf_ai",
  "hf_core",
  "hf_data",
+ "hf_net",
  "hf_sim",
  "macroquad",
  "serde",
@@ -272,6 +280,14 @@ version = "0.1.0"
 [[package]]
 name = "hf_net"
 version = "0.1.0"
+dependencies = [
+ "hf_ai",
+ "hf_core",
+ "hf_data",
+ "hf_sim",
+ "postcard",
+ "serde",
+]
 
 [[package]]
 name = "hf_server"
@@ -282,6 +298,7 @@ name = "hf_sim"
 version = "0.1.0"
 dependencies = [
  "hf_core",
+ "hf_data",
  "postcard",
  "serde",
 ]
