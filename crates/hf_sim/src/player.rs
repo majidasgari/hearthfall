@@ -1,0 +1,66 @@
+//! Per-player state stored in the simulation world.
+
+use hf_core::PlayerId;
+use serde::{Deserialize, Serialize};
+
+/// Starting stockpile in thousandths: food, timber, gold, stone.
+const STARTING_RESOURCES: [i64; 4] = [200_000, 200_000, 100_000, 200_000];
+
+/// One player's state. Resource amounts are in thousandths.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Player {
+    pub id: PlayerId,
+    pub active: bool,
+    pub resources: [i64; 4],
+}
+
+impl Player {
+    /// Creates a player with the default stockpile.
+    ///
+    /// Players with ids `0..=7` are active; other ids (including nature) start
+    /// inactive.
+    pub fn new(id: PlayerId) -> Self {
+        Self {
+            id,
+            active: id.is_player(),
+            resources: STARTING_RESOURCES,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_player_values_and_active_flag() {
+        let player = Player::new(PlayerId(0));
+        assert_eq!(player.id, PlayerId(0));
+        assert!(player.active);
+        assert_eq!(player.resources, [200_000, 200_000, 100_000, 200_000]);
+
+        for raw in 0u8..=7 {
+            assert!(Player::new(PlayerId(raw)).active, "id {raw} is a player");
+        }
+        assert!(Player::new(PlayerId(7)).active);
+    }
+
+    #[test]
+    fn new_player_inactive_for_non_players() {
+        for raw in [8u8, 9, 100, 254, 255] {
+            let player = Player::new(PlayerId(raw));
+            assert_eq!(player.id, PlayerId(raw));
+            assert!(!player.active, "id {raw} is not a player");
+            assert_eq!(player.resources, [200_000, 200_000, 100_000, 200_000]);
+        }
+        assert!(!Player::new(PlayerId::NATURE).active);
+    }
+
+    #[test]
+    fn player_postcard_roundtrip() {
+        let player = Player::new(PlayerId(3));
+        let bytes = postcard::to_allocvec(&player).expect("serialize player");
+        let restored: Player = postcard::from_bytes(&bytes).expect("deserialize player");
+        assert_eq!(restored, player);
+    }
+}

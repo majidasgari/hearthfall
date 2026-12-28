@@ -2,3 +2,8 @@
 name = "hf_sim"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+hf_core = { path = "../hf_core" }
+serde = { workspace = true }
+postcard = { workspace = true }
