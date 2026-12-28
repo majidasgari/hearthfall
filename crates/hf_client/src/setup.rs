@@ -6,7 +6,7 @@ use hf_net::LocalSession;
 use hf_sim::{Map, World};
 
 use crate::camera::Camera;
-use crate::demo_map::{Demo, choke_map};
+use crate::demo_map::{Demo, choke_map, economy_map};
 use crate::iso::pos_to_iso;
 
 /// First scripted destination of the match demo (position units).
@@ -21,6 +21,10 @@ pub const PATHING_CROSS_X: i32 = 31_000;
 const PATHING_FOCUS: Pos = Pos::new(31_000, 17_000);
 /// Camera zoom of the pathing demo so the whole wall and both sides fit on screen.
 const PATHING_ZOOM: f32 = 0.5;
+/// Camera centre of the economy demo, between the hall and the fields.
+const ECONOMY_FOCUS: Pos = Pos::new(16_000, 13_000);
+/// Camera zoom of the economy demo so hall, fields and their gathering spots fit.
+const ECONOMY_ZOOM: f32 = 0.8;
 
 /// Camera framing for a demo map, focusing on the scripted action where there is one.
 pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
@@ -39,6 +43,14 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
                 x,
                 y,
                 zoom: PATHING_ZOOM,
+            }
+        }
+        Demo::Economy => {
+            let (x, y) = pos_to_iso(ECONOMY_FOCUS.x, ECONOMY_FOCUS.y);
+            Camera {
+                x,
+                y,
+                zoom: ECONOMY_ZOOM,
             }
         }
         _ => {
@@ -109,4 +121,105 @@ pub fn pathing_setup() -> (Option<LocalSession>, Vec<EntityId>, Vec<Pos>) {
     }
     let session = LocalSession::new(Game::from_world(world), PlayerId(0));
     (Some(session), settler_ids, settler_spawns)
+}
+
+/// The `--demo economy` world plus its scripted gather orders.
+pub struct EconomySetup {
+    pub session: LocalSession,
+    pub settler_ids: Vec<EntityId>,
+    pub settler_spawns: Vec<Pos>,
+    /// `(units, target)` pairs, in script order.
+    pub gather_orders: Vec<(Vec<EntityId>, EntityId)>,
+}
+
+/// Spawns the `--demo economy` world for player 0: a hall, granary and sawpit around
+/// the start, berry bushes, trees, gold and stone nearby, two field buildings and
+/// twelve settlers around the hall.
+pub fn economy_setup() -> EconomySetup {
+    const BUILDINGS: [(&str, u16, u16); 3] =
+        [("hall", 10, 10), ("granary", 16, 12), ("sawpit", 10, 18)];
+    const SETTLER_TILES: [(u16, u16); 12] = [
+        (9, 14),
+        (10, 14),
+        (11, 14),
+        (12, 14),
+        (13, 14),
+        (14, 14),
+        (9, 13),
+        (9, 12),
+        (9, 11),
+        (9, 10),
+        (9, 9),
+        (10, 9),
+    ];
+
+    let owner = PlayerId(0);
+    let mut world = World::new(11);
+    world.map = economy_map();
+    for (key, x, y) in BUILDINGS {
+        if let Some(def) = world.data.building_key(key) {
+            world.spawn_building(def, owner, Tile { x, y });
+        }
+    }
+    let bushes = spawn_nodes(&mut world, "berry_bush", &[(14, 7), (15, 6), (13, 8)]);
+    let trees = spawn_nodes(&mut world, "tree", &[(6, 11), (6, 14)]);
+    let gold = spawn_nodes(&mut world, "gold", &[(17, 7)]);
+    let stone = spawn_nodes(&mut world, "stone", &[(16, 17)]);
+    let fields: Vec<EntityId> = world
+        .data
+        .building_key("field")
+        .map(|def| {
+            [(20u16, 10u16), (24, 10)]
+                .into_iter()
+                .filter_map(|(x, y)| world.spawn_building(def, owner, Tile { x, y }))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut settler_ids = Vec::new();
+    let mut settler_spawns = Vec::new();
+    if let Some(def) = world.data.unit_key("settler") {
+        for (x, y) in SETTLER_TILES {
+            let pos = Pos::tile_center(Tile { x, y });
+            if let Some(id) = world.spawn_unit(def, owner, pos) {
+                settler_ids.push(id);
+                settler_spawns.push(pos);
+            }
+        }
+    }
+
+    let groups = [
+        (0..4, bushes.first().copied()),
+        (4..7, fields.first().copied()),
+        (7..9, trees.first().copied()),
+        (9..11, gold.first().copied()),
+        (11..12, stone.first().copied()),
+    ];
+    let mut orders = Vec::new();
+    for (range, target) in groups {
+        let (Some(units), Some(target)) =
+            (settler_ids.get(range).map(|units| units.to_vec()), target)
+        else {
+            continue;
+        };
+        orders.push((units, target));
+    }
+    let session = LocalSession::new(Game::from_world(world), owner);
+    EconomySetup {
+        session,
+        settler_ids,
+        settler_spawns,
+        gather_orders: orders,
+    }
+}
+
+/// Spawns `key` resource nodes on `tiles`, returning the ids that spawned.
+fn spawn_nodes(world: &mut World, key: &str, tiles: &[(u16, u16)]) -> Vec<EntityId> {
+    let Some(def) = world.data.node_key(key) else {
+        return Vec::new();
+    };
+    tiles
+        .iter()
+        .filter_map(|&(x, y)| world.spawn_resource(def, Tile { x, y }))
+        .collect()
 }

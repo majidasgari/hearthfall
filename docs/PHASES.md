@@ -10,8 +10,8 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 | 03 | 2.1–2.3 | M2 window, iso terrain, camera, minimap | specs/phase03_m2_window_map.md | done (pending commit) |
 | 04 | 3.1–3.2 | M3 data definitions, validator, gen_assets, atlas | specs/phase04_m3_data_assets.md | done (pending commit) |
 | 05 | 4.1–4.3 | M4 units through the command pipeline | specs/phase05_m4_units_pipeline.md | done (pending commit) |
-| 06 | 5.1–5.4 | M5 pathfinding | specs/phase06_m5_pathfinding.md | in progress |
-| 07 | 6.1–6.4 | M6 economy | specs/phase07_m6_economy.md | written |
+| 06 | 5.1–5.4 | M5 pathfinding | specs/phase06_m5_pathfinding.md | done `c029843` |
+| 07 | 6.1–6.4 | M6 economy | specs/phase07_m6_economy.md | in progress |
 | 08 | 7.1–7.4 | M7 building | specs/phase08_m7_building.md | written |
 | 09 | 8.1–8.3 | M8 eras and technology | specs/phase09_m8_eras_tech.md | written |
 | 10 | 9.1–9.5 | M9 combat | specs/phase10_m9_combat.md | written |

@@ -11,6 +11,7 @@ pub enum Demo {
     Sprites,
     Match,
     Pathing,
+    Economy,
 }
 
 impl Demo {
@@ -21,6 +22,7 @@ impl Demo {
             "sprites" => Self::Sprites,
             "match" => Self::Match,
             "pathing" => Self::Pathing,
+            "economy" => Self::Economy,
             _ => Self::Terrain,
         }
     }
@@ -32,7 +34,29 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Empty | Demo::Sprites => Map::new(40, 40, Terrain::Grass),
         Demo::Terrain | Demo::Match => terrain_demo(),
         Demo::Pathing => choke_map(),
+        Demo::Economy => economy_map(),
     }
+}
+
+/// The 48x48 economy demo map: grass with a few dirt patches around the hall and fields.
+pub fn economy_map() -> Map {
+    let mut map = Map::new(48, 48, Terrain::Grass);
+    for y in 9..16u16 {
+        for x in 8..17u16 {
+            map.set_terrain(Tile { x, y }, Terrain::Dirt);
+        }
+    }
+    for y in 9..14u16 {
+        for x in 19..27u16 {
+            map.set_terrain(Tile { x, y }, Terrain::Dirt);
+        }
+    }
+    for y in 10..17u16 {
+        for x in 5..9u16 {
+            map.set_terrain(Tile { x, y }, Terrain::Dirt);
+        }
+    }
+    map
 }
 
 /// The 60x40 choke-point map shared by the pathing demo and its stress test:
@@ -197,7 +221,18 @@ mod tests {
         assert_eq!(Demo::parse("sprites"), Demo::Sprites);
         assert_eq!(Demo::parse("match"), Demo::Match);
         assert_eq!(Demo::parse("pathing"), Demo::Pathing);
+        assert_eq!(Demo::parse("economy"), Demo::Economy);
         assert_eq!(Demo::parse("something else"), Demo::Terrain);
+    }
+
+    #[test]
+    fn economy_map_is_grass_with_dirt_patches() {
+        let map = demo_map(Demo::Economy);
+        assert_eq!((map.width(), map.height()), (48, 48));
+        assert_eq!(map.terrain(Tile { x: 24, y: 24 }), Some(Terrain::Grass));
+        assert_eq!(map.terrain(Tile { x: 10, y: 10 }), Some(Terrain::Dirt));
+        assert_eq!(map.terrain(Tile { x: 20, y: 10 }), Some(Terrain::Dirt));
+        assert_eq!(map.elevation(Tile { x: 10, y: 10 }), Some(0));
     }
 
     #[test]

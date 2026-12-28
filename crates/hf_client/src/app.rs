@@ -10,8 +10,7 @@ use crate::iso::iso_to_pos;
 use crate::render::entities::{EntityView, Positions};
 use crate::selection::{Selection, unit_at_point, units_in_rect};
 use crate::setup::{
-    FIRST_MOVE, PATHING_CROSS_X, PATHING_TARGET, SECOND_MOVE, demo_camera, match_setup,
-    pathing_setup,
+    FIRST_MOVE, PATHING_TARGET, SECOND_MOVE, demo_camera, economy_setup, match_setup, pathing_setup,
 };
 use crate::timing::FixedClock;
 
@@ -47,17 +46,25 @@ pub struct App {
     select_drag: Option<(f32, f32)>,
     scripted_first: bool,
     scripted_second: bool,
-    settler_ids: Vec<EntityId>,
-    settler_spawns: Vec<Pos>,
+    pub(crate) settler_ids: Vec<EntityId>,
+    pub(crate) settler_spawns: Vec<Pos>,
+    /// Scripted `(units, target)` gather orders of the economy demo.
+    economy_orders: Vec<(Vec<EntityId>, EntityId)>,
 }
 
 impl App {
     /// Creates the app for a demo map, with the camera framing the action.
     pub fn new(demo: Demo) -> Self {
         let map = build_demo_map(demo);
+        let mut economy_orders = Vec::new();
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
             Demo::Pathing => pathing_setup(),
+            Demo::Economy => {
+                let setup = economy_setup();
+                economy_orders = setup.gather_orders;
+                (Some(setup.session), setup.settler_ids, setup.settler_spawns)
+            }
             _ => (None, Vec::new(), Vec::new()),
         };
         let camera = demo_camera(demo, &map);
@@ -78,6 +85,7 @@ impl App {
             scripted_second: false,
             settler_ids,
             settler_spawns,
+            economy_orders,
         }
     }
 
@@ -259,6 +267,11 @@ impl App {
             self.selection.add(&self.settler_ids);
             self.submit_move(self.settler_ids.clone(), PATHING_TARGET);
         }
+        // First tick of turn 0 for economy: script the five gather groups.
+        if self.demo == Demo::Economy && !self.scripted_first && turn == 0 && tick_in_turn == 0 {
+            self.scripted_first = true;
+            self.submit_economy_orders();
+        }
 
         let Some(session) = self.session.as_mut() else {
             return;
@@ -289,6 +302,25 @@ impl App {
         }]);
     }
 
+    /// Queues the economy demo's scripted Gather commands for the next local bundle.
+    fn submit_economy_orders(&mut self) {
+        let commands: Vec<Command> = self
+            .economy_orders
+            .iter()
+            .map(|(units, target)| Command::Gather {
+                units: units.clone(),
+                target: *target,
+                queue: false,
+            })
+            .collect();
+        if commands.is_empty() {
+            return;
+        }
+        if let Some(session) = self.session.as_mut() {
+            session.submit(commands);
+        }
+    }
+
     /// Draws the 1 px white rubber band while a left-button drag is active.
     pub fn draw_drag_rect(&self) {
         let Some(start) = self.select_drag else {
@@ -308,64 +340,5 @@ impl App {
             1.0,
             WHITE,
         );
-    }
-
-    /// The summary line printed when the scripted match demo ends.
-    pub fn match_summary(&self) -> Option<String> {
-        let session = self.session.as_ref()?;
-        let world = session.world();
-        let moved = self
-            .settler_ids
-            .iter()
-            .zip(&self.settler_spawns)
-            .filter(|&(id, spawn)| {
-                world
-                    .entities
-                    .get(*id)
-                    .is_some_and(|entity| entity.pos != *spawn)
-            })
-            .count();
-        Some(format!(
-            "demo match: units {} selected {} ticks {} moved {}",
-            world.entities.len(),
-            self.selection.len(),
-            world.tick,
-            moved
-        ))
-    }
-
-    /// Number of live units strictly past the choke wall (`pos.x > 31_000`).
-    pub fn units_across(&self) -> usize {
-        let Some(session) = self.session.as_ref() else {
-            return 0;
-        };
-        session
-            .world()
-            .entities
-            .iter()
-            .filter(|entity| entity.unit.is_some() && entity.pos.x > PATHING_CROSS_X)
-            .count()
-    }
-
-    /// The summary line printed when the running demo ends, if it has one.
-    pub fn summary(&self) -> Option<String> {
-        match self.demo {
-            Demo::Match => self.match_summary(),
-            Demo::Pathing => {
-                let session = self.session.as_ref()?;
-                let world = session.world();
-                let units = world
-                    .entities
-                    .iter()
-                    .filter(|entity| entity.unit.is_some())
-                    .count();
-                Some(format!(
-                    "demo pathing: units {units} across {} ticks {}",
-                    self.units_across(),
-                    world.tick
-                ))
-            }
-            _ => None,
-        }
     }
 }

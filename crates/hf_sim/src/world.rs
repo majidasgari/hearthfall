@@ -5,17 +5,18 @@ use std::sync::OnceLock;
 
 use hf_core::consts::PLAYER_MAX;
 use hf_core::{DefId, EntityId, Pcg32, PlayerId, Pos, Tile};
-use hf_data::{GameData, load_default};
+use hf_data::{BuildingDef, GameData, load_default};
 use serde::{Deserialize, Serialize};
 
 use crate::apply;
 use crate::checksum;
 use crate::command::Command;
-use crate::entity::UnitState;
+use crate::entity::{BuildingState, ResourceState, UnitState};
 use crate::event::SimEvent;
 use crate::map::{Map, Terrain};
 use crate::path::flowfield::FlowField;
 use crate::path::queue::PathQueue;
+use crate::path::{MoveLayer, PassGrid};
 use crate::player::Player;
 use crate::store::EntityStore;
 use crate::systems;
@@ -79,6 +80,92 @@ impl World {
         Some(id)
     }
 
+    /// Spawns a resource node (or animal) of `node` on `tile`.
+    ///
+    /// Returns `None` unless `node` names a node definition and `tile` is on the
+    /// map. `hp` is 1 for ordinary nodes, except the tusker which starts with 20
+    /// HP as required by hunting (spec 6.2/6.4). Animals get an idle `UnitState`
+    /// so movement can walk them at the node definition's speed; plain nodes
+    /// stay without unit state.
+    pub fn spawn_resource(&mut self, node: DefId, tile: Tile) -> Option<EntityId> {
+        if !self.map.in_bounds(tile) {
+            return None;
+        }
+        let (amount, animal, is_tusker) = {
+            let def = self.data.node(node)?;
+            (def.amount_milli, def.is_animal(), def.key == "tusker")
+        };
+        let hp = if is_tusker { 20 } else { 1 };
+        let id = self
+            .entities
+            .insert(node, PlayerId::NATURE, Pos::tile_center(tile), hp);
+        if let Some(entity) = self.entities.get_mut(id) {
+            entity.resource = Some(ResourceState {
+                node,
+                remaining: amount,
+                max: amount,
+                variant: ((u32::from(tile.x) + u32::from(tile.y)) % 4) as u8,
+                owner: None,
+                animal,
+                decay_acc: 0,
+            });
+            entity.building = None;
+            if animal {
+                entity.unit = Some(UnitState::idle());
+            }
+        }
+        Some(id)
+    }
+
+    /// Spawns a finished building of `def` owned by `owner` with its footprint's
+    /// top-left tile at `tile`.
+    ///
+    /// Returns `None` unless `def` names a building definition with a non-empty
+    /// footprint and the whole `w`×`h` footprint lies on the map. A `field`
+    /// building also carries its 200-food field resource, owned by `owner`.
+    pub fn spawn_building(&mut self, def: DefId, owner: PlayerId, tile: Tile) -> Option<EntityId> {
+        let (w, h, hp, is_field, field_node) = {
+            let building = self.data.building(def)?;
+            (
+                building.w,
+                building.h,
+                building.hp,
+                building.key == "field",
+                self.data.node_key("field"),
+            )
+        };
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let max_x = i32::from(tile.x) + i32::from(w);
+        let max_y = i32::from(tile.y) + i32::from(h);
+        if max_x > i32::from(self.map.width()) || max_y > i32::from(self.map.height()) {
+            return None;
+        }
+        let pos = Pos::new(
+            i32::from(tile.x) * 1000 + i32::from(w) * 500,
+            i32::from(tile.y) * 1000 + i32::from(h) * 500,
+        );
+        let id = self.entities.insert(def, owner, pos, hp);
+        if let Some(entity) = self.entities.get_mut(id) {
+            entity.building = Some(BuildingState::complete());
+            entity.resource = if is_field {
+                field_node.map(|node| ResourceState {
+                    node,
+                    remaining: 200_000,
+                    max: 200_000,
+                    variant: 0,
+                    owner: Some(owner),
+                    animal: false,
+                    decay_acc: 0,
+                })
+            } else {
+                None
+            };
+        }
+        Some(id)
+    }
+
     /// Applies one tick's commands in order, runs the systems and advances the
     /// tick counter.
     pub fn step(&mut self, cmds: &[(PlayerId, Command)], events: &mut Vec<SimEvent>) {
@@ -87,6 +174,8 @@ impl World {
         }
         systems::movement::plan(self);
         systems::movement::run(self);
+        systems::gather::run(self, events);
+        systems::herd::run(self, events);
         self.tick = self.tick.wrapping_add(1);
     }
 
@@ -104,6 +193,88 @@ impl World {
     pub fn event_tick(&self) -> u32 {
         self.tick
     }
+
+    /// Movement speed of `entity` in position units per second.
+    ///
+    /// Units use their unit definition; live animal nodes use their node
+    /// definition; buildings, plain nodes and stale ids move at 0.
+    pub fn speed_of(&self, entity: EntityId) -> i32 {
+        let Some(entity) = self.entities.get(entity) else {
+            return 0;
+        };
+        if let Some(unit) = self.data.unit(entity.def) {
+            return unit.speed;
+        }
+        match self.data.node(entity.def) {
+            Some(node) if node.is_animal() => node.speed,
+            _ => 0,
+        }
+    }
+
+    /// Builds the passability grid for `layer`.
+    ///
+    /// Starts from the terrain grid, then blocks the tile of every resource
+    /// entity whose node blocks movement (on all layers) and every tile of a
+    /// building footprint on Land and Amphibious only, never Water. Fields are
+    /// walkable food (SPEC 5.3) and never block their footprint.
+    pub fn pass_grid(&self, layer: MoveLayer) -> PassGrid {
+        let mut grid = PassGrid::from_map(&self.map, layer);
+        let block_buildings = layer != MoveLayer::Water;
+        for entity in self.entities.iter() {
+            if let Some(resource) = entity.resource.as_ref()
+                && self
+                    .data
+                    .node(resource.node)
+                    .is_some_and(|node| node.blocks)
+            {
+                grid.set(entity.pos.tile(), false);
+            }
+            if !block_buildings || entity.building.is_none() {
+                continue;
+            }
+            let Some(def) = self.data.building(entity.def) else {
+                continue;
+            };
+            if def.key == "field" {
+                continue;
+            }
+            let Some(origin) = building_origin(def, entity.pos) else {
+                continue;
+            };
+            let (top_left, bottom_right) = building_footprint(def, origin);
+            for y in top_left.y..=bottom_right.y {
+                for x in top_left.x..=bottom_right.x {
+                    grid.set(Tile { x, y }, false);
+                }
+            }
+        }
+        grid
+    }
+}
+
+/// Inclusive `(top_left, bottom_right)` tile footprint of `def` placed with its
+/// top-left tile at `tile`.
+pub fn building_footprint(def: &BuildingDef, tile: Tile) -> (Tile, Tile) {
+    let last_x = tile.x.saturating_add(u16::from(def.w).saturating_sub(1));
+    let last_y = tile.y.saturating_add(u16::from(def.h).saturating_sub(1));
+    (
+        tile,
+        Tile {
+            x: last_x,
+            y: last_y,
+        },
+    )
+}
+
+/// Top-left tile of a building whose centre position is `pos`, or `None` when
+/// the position does not decode to a tile coordinate.
+fn building_origin(def: &BuildingDef, pos: Pos) -> Option<Tile> {
+    let x = (i64::from(pos.x) - i64::from(def.w) * 500).div_euclid(1000);
+    let y = (i64::from(pos.y) - i64::from(def.h) * 500).div_euclid(1000);
+    Some(Tile {
+        x: u16::try_from(x).ok()?,
+        y: u16::try_from(y).ok()?,
+    })
 }
 
 /// The embedded default definitions, loaded once and cloned per world.
@@ -115,80 +286,16 @@ fn default_data() -> GameData {
                 defs: Vec::new(),
                 unit_ids: BTreeMap::new(),
                 building_ids: BTreeMap::new(),
+                node_ids: BTreeMap::new(),
             })
         })
         .clone()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::entity::Order;
+#[path = "world_tests.rs"]
+mod tests;
 
-    #[test]
-    fn new_world_carries_default_data_and_eight_players() {
-        let world = World::new(5);
-        assert_eq!(world.tick, 0);
-        assert_eq!(world.players.len(), PLAYER_MAX);
-        assert_eq!(world.data.unit_count(), 38);
-        assert_eq!(world.data.building_count(), 25);
-        assert_eq!(world.event_tick(), 0);
-    }
-
-    #[test]
-    fn spawn_unit_uses_definition_stats_and_rejects_buildings() {
-        let mut world = World::new(5);
-        let settler = world
-            .data
-            .unit_key("settler")
-            .expect("default data has settlers");
-        let id = world
-            .spawn_unit(settler, PlayerId(0), Pos::new(1000, 2000))
-            .expect("settler spawns");
-        let entity = world.entities.get(id).expect("spawned entity is live");
-        assert_eq!(entity.hp, 30);
-        assert_eq!(entity.owner, PlayerId(0));
-        assert_eq!(entity.pos, Pos::new(1000, 2000));
-        let unit = entity.unit.as_ref().expect("spawned entity has unit state");
-        assert_eq!(unit.facing, 0);
-        assert_eq!(unit.order, Order::Idle);
-
-        let hall = world
-            .data
-            .building_key("hall")
-            .expect("default data has halls");
-        assert!(
-            world
-                .spawn_unit(hall, PlayerId(0), Pos::new(0, 0))
-                .is_none()
-        );
-        assert_eq!(world.entities.len(), 1);
-    }
-
-    #[test]
-    fn step_runs_commands_then_movement_then_bumps_tick() {
-        let mut world = World::new(9);
-        let settler = world.data.unit_key("settler").expect("settler def");
-        let id = world
-            .spawn_unit(settler, PlayerId(0), Pos::new(0, 0))
-            .expect("settler spawns");
-        let mut events = Vec::new();
-        let cmd = Command::Move {
-            units: vec![id],
-            to: Pos::new(900, 0),
-            queue: false,
-        };
-        world.step(&[(PlayerId(0), cmd)], &mut events);
-        let entity = world.entities.get(id).expect("settler is alive");
-        assert_eq!(entity.pos.x, 45, "speed 900 / 20 = 45 per tick");
-        assert_eq!(entity.pos.y, 0);
-        assert_eq!(
-            entity.unit.as_ref().map(|unit| unit.order),
-            Some(Order::Move {
-                to: Pos::new(900, 0)
-            })
-        );
-        assert_eq!(world.tick, 1);
-        assert_eq!(world.event_tick(), 1);
-    }
-}
+#[cfg(test)]
+#[path = "world_pass_tests.rs"]
+mod pass_tests;

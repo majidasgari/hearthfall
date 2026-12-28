@@ -94,3 +94,66 @@
 - 2026-12-28 — tasks 5.1–5.4 (phase 06b fixes) — separation visits a pair only when at least one unit is `moving`, and pushes only the moving unit(s): an arrived idle unit is never displaced, so `pos == dest` stays exact. The idle–idle stack push is removed; the 12-settler test is adapted to move all 12 toward one point 10 tiles away for 40 ticks, Stop them, check pairwise distance >= 300, then verify they never move again. With the contract cap of 8 per pair per tick, twelve stacked moving units only reach ~145 apart after 40 ticks (and even 200 moving ticks on the pure-row tile-centre case stays below 300); both-moving pairs therefore use a cap of 16 while moving/idle pairs keep 8, and the test target is the exact 6-8-10 diagonal ten tiles away so flow recentring adds 2D spread (measured min 318 after 40 moving ticks). After `repaths >= MAX_REPATHS` the stuck detector also clears `route = Route::None`. The strict phase-05 `hf_net` test again uses one `Move` per settler to four distinct targets (>= 3000 apart), exact arrival and `moved <= 45`.
 - 2026-12-28 — tasks 5.1–5.4 (phase 06b fixes) — the restored diagonal phase-05 test keeps its name but the old straight-line numbers `(37, 24)` / `(74, 48)` no longer apply: A* first walks to the goal tile centre `(1500, 1500)`, so the same integer formula gives `(31, 31)` / `(62, 62)` with `isqrt(1500^2 + 1500^2) == 2121` and `isqrt(1469^2 + 1469^2) == 2077`. All other restored phase-05 numeric facts are unchanged.
 - 2026-12-28 — tasks 5.1–5.4 (phase 06c fixes) — separation uses the contract push `min(8, (350 - dist) / 4)` for every separated pair; the 16 cap for pairs where both units move is removed. With that formula the 12-settler spread reaches all pairs `>= 300` apart after 60 moving ticks, so both the separation unit test and `crates/hf_sim/tests/pathing.rs` use 60 moving ticks (80 was not needed). Only units with a valid `UnitDef` take part in the stuck detector: `movement::run` filters them out of `starts` and `separation::stuck` re-checks `world.data.unit(entity.def).is_some()`, so entities with missing or non-unit definitions keep their complete `UnitState` untouched; the phase-05 skip test compares the full serialized `UnitState` after 60 ticks.
+- 2026-12-28 — tasks 6.1–6.4 — node ids are validated for uniqueness among nodes only, not in a shared
+  namespace with unit/building ids: the required default data defines both the building ids
+  `field`/`fish_trap` and resource nodes with those keys, so cross-kind uniqueness would reject the 11
+  tabled nodes. `GameData` gained `node_ids`, `Def::Node(NodeDef)` and
+  `node_key`/`node`/`node_count`/`nodes` (the node query methods live in defs_node.rs). `load_from_str`
+  now takes `(units, buildings, resources)` and `load_default`/`load_from_dir` read resources.toml. For
+  the 400-line rule `LoadError` moved to error.rs, load's inline tests to load_tests.rs, node validation
+  to validate_nodes.rs, and tests were split into tests/{data,load,nodes}.rs without deleting any.
+- 2026-12-28 — tasks 6.1–6.4 — `spawn_resource` gives the tusker 20 hp and every other resource node 1
+  hp: 6.2/6.4 require a 20-hp tusker and `Entity::hp` is the only hp field. Resource entities (nodes and
+  animals) are owned by `PlayerId::NATURE`; `ResourceState.owner` holds the goat claim / field owner.
+  Animals carry `UnitState::idle()` so movement can walk them.
+- 2026-12-28 — tasks 6.1–6.4 — `World::pass_grid` blocks blocking resource tiles on all layers and
+  building footprints on Land/Amphibious, EXCEPT the 3×3 `field` building: SPEC 5.3 calls fields
+  walkable food and a blocked footprint would keep units at Chebyshev tile distance 2 from the field
+  entity's centre (its node tile), beyond `NODE_REACH_TILES = 1`, so 6.3 could never gather. Movement's
+  A*/flow grids now come from `world.pass_grid(layer)` (three sites in movement.rs and
+  movement/step.rs) so nodes and buildings block routing.
+- 2026-12-28 — tasks 6.1–6.4 — animal nodes walk by being accepted by movement's `walker_layer` (real
+  UnitDefs use `layer_for`, animal NodeDefs use Land) and by taking the per-tick step from
+  `world.speed_of(entity)`. Non-animal non-unit entities with a `UnitState` are still skipped. Animals
+  remain excluded from separation and the stuck detector because those filters are still UnitDef-only;
+  herd re-evaluates their destination every tick instead.
+- 2026-12-28 — tasks 6.2/6.4 — the 40-tick animal combat cadence uses the shared tick: hits land when
+  `world.tick % 40 == 39` (the 40th tick of each 40-tick window), because neither `GatherState` nor
+  `ResourceState` has a per-pair contact timer. Herd's tusker bite skips units whose active gather targets
+  that tusker: gather.rs already applies the 4-damage retaliation for that fight, so otherwise a
+  gathering unit would take 8 per window. Gather's tusker fight uses the same cadence.
+- 2026-12-28 — task 6.4 — goat claim: an unclaimed goat (or one whose owner has no unit within 3 tiles)
+  takes the owner of the nearest real unit within 3 tiles (floored Euclidean `Pos::dist`, ties
+  EntityId). An existing claim is stolen by the nearest unit of another player within 2 tiles even when
+  the owner's unit is closer; with no thief within 2, an owner with a unit within 3 keeps the claim. The
+  owner read at tick start is the one that can be stolen from, so a newly claimed goat is stealable from
+  the next tick. A claimed goat follows its owner's nearest unit while that unit is within 4 tiles
+  (Chebyshev) and farther than 1.5 tiles (Euclidean > 1500), and stops within 1.5 tiles.
+- 2026-12-28 — task 6.4 — whenever herd sets an animal's dest to a different value (goat follow, elk
+  flee, tusker chase) it also resets `route = Route::None` and clears `path`; the phase spec spelled
+  this out only for the elk, but a `Route::Pending(old_tile)` can never be applied after a dest change
+  and would freeze the animal. An elk always gets a fresh straight flee (route None, path clear) every
+  tick. Tusker bites target the nearest non-gathering unit within 1 tile and remove a unit that drops to
+  0 hp with a `Died` event.
+- 2026-12-28 — tasks 6.2/6.3 — gather details: entering Working from ToNode/BackToNode does not gather on
+  the transition tick (625 Working ticks fill 10_000 at 16/tick); the tick that empties a node still runs
+  the carry check, so the final full load of a 130_000 bush updates the target to the replacement
+  (order + gather) and then enters ToDropoff. ToDropoff re-finds the nearest accepting own building
+  every tick (`GatherState` has no building id); with none it returns to ToNode, and if movement stopped
+  short of the footprint it re-issues dest/moving. `Command::Move` also clears `gather` (the spec named
+  only Stop). The 70_000 timber auto-reseed is charged to the field's owner (`ResourceState.owner`),
+  falling back to the gatherer's owner for an unowned field; both are the same player in the required
+  scenarios.
+- 2026-12-28 — tasks 6.1–6.4 — parent glue beyond the listed files: `hf_sim/src/lib.rs` re-exports the
+  new entity types and `building_footprint`; `systems/gather_helpers.rs` holds gather's lookup helpers
+  (400-line rule); `hf_client/src/app_summary.rs` takes the summary methods out of app.rs so app stays
+  under 400 lines. `Demo::Economy` adds the 48×48 `economy_map` (dirt at x 8..=16/y 9..=15, x 19..=26/y
+  9..=13 and x 5..=8/y 10..=16), `economy_setup()` returns an `EconomySetup` struct (hall 10,10;
+  granary 16,12; sawpit 10,18; berry bushes 14,7 / 15,6 / 13,8; trees 6,11 / 6,14; gold 17,7; stone
+  16,17; fields 20,10 and 24,10; twelve settlers on row y=14 x=9..=14, column x=9 y=13..=9, and
+  (10,9)), and the five scripted Gather commands are submitted on the first tick of turn 0 (executed on
+  turn 2). `main.rs` loads the atlas for the economy demo, draws `ui::hud::draw_hud` for every session
+  demo and moves its debug text below the 36 px bar. `render/entities.rs` maps `Order::Gather` to the
+  atlas `gather` animation; `render/objects.rs` draws finished building frames and coloured node/animal
+  markers so the economy screenshot shows the nodes and buildings (nodes had no atlas frames). New
+  integration tests: `hf_sim/tests/apply_gather.rs` and `hf_client/tests/app_economy.rs`.

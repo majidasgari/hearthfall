@@ -1,6 +1,6 @@
 //! The core entity record stored in the simulation world.
 
-use hf_core::{DefId, EntityId, PlayerId, Pos, Tile};
+use hf_core::{DefId, EntityId, PlayerId, Pos, Resource, Tile};
 use serde::{Deserialize, Serialize};
 
 use crate::command::Stance;
@@ -10,6 +10,66 @@ use crate::command::Stance;
 pub enum Order {
     Idle,
     Move { to: Pos },
+    Gather { target: EntityId },
+}
+
+/// Live state of a resource node, animal, carcass or field.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceState {
+    /// The node definition this entity carries (for a field, the `field` node).
+    pub node: DefId,
+    /// Resource left in thousandths.
+    pub remaining: i64,
+    /// Resource when full, in thousandths.
+    pub max: i64,
+    /// Visual variant selector (0..=3).
+    pub variant: u8,
+    /// Claimed by a player (goats) or the builder's player (fields).
+    pub owner: Option<PlayerId>,
+    /// True while a live animal (goat/elk/tusker); false for a carcass or plain node.
+    pub animal: bool,
+    /// Thousandths remainder accumulator for carcass decay.
+    pub decay_acc: i64,
+}
+
+/// Construction progress of a building.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingState {
+    /// Construction ticks still needed; 0 means finished.
+    pub build_ticks_left: u32,
+}
+
+impl BuildingState {
+    /// A finished building.
+    pub fn complete() -> Self {
+        Self {
+            build_ticks_left: 0,
+        }
+    }
+
+    /// True when no construction ticks remain.
+    pub fn is_complete(&self) -> bool {
+        self.build_ticks_left == 0
+    }
+}
+
+/// Which leg of the gather/drop-off cycle a gatherer is on.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GatherPhase {
+    ToNode,
+    Working,
+    ToDropoff,
+    BackToNode,
+}
+
+/// A unit's in-progress gather cycle.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GatherState {
+    pub target: EntityId,
+    /// Resource carried toward the drop-off, in thousandths.
+    pub carrying: i64,
+    pub res: Resource,
+    pub phase: GatherPhase,
 }
 
 /// How a moving unit currently finds its way toward `dest`.
@@ -43,6 +103,8 @@ pub struct UnitState {
     pub wait_ticks: u16,
     /// Repath attempts for the current trip.
     pub repaths: u8,
+    /// The active gather cycle, when the unit is gathering.
+    pub gather: Option<GatherState>,
 }
 
 impl UnitState {
@@ -61,6 +123,7 @@ impl UnitState {
             path: Vec::new(),
             wait_ticks: 0,
             repaths: 0,
+            gather: None,
         }
     }
 }
@@ -74,6 +137,8 @@ pub struct Entity {
     pub pos: Pos,
     pub hp: i32,
     pub unit: Option<UnitState>,
+    pub building: Option<BuildingState>,
+    pub resource: Option<ResourceState>,
 }
 
 #[cfg(test)]
@@ -91,6 +156,8 @@ mod tests {
             pos: Pos::new(1500, -250),
             hp: 350,
             unit,
+            building: None,
+            resource: None,
         }
     }
 
@@ -114,6 +181,15 @@ mod tests {
                 path: vec![Pos::new(1500, 2500)],
                 wait_ticks: 17,
                 repaths: 2,
+                gather: Some(GatherState {
+                    target: EntityId {
+                        index: 9,
+                        generation: 1,
+                    },
+                    carrying: 2500,
+                    res: Resource::Timber,
+                    phase: GatherPhase::ToDropoff,
+                }),
             }),
             ..sample(8, None)
         };
@@ -131,6 +207,31 @@ mod tests {
         let bytes = postcard::to_allocvec(&plain).expect("serialize plain entity");
         let restored: Entity = postcard::from_bytes(&bytes).expect("deserialize plain entity");
         assert_eq!(restored, plain);
+
+        let hall = Entity {
+            def: DefId(77),
+            hp: 2400,
+            building: Some(BuildingState::complete()),
+            resource: Some(ResourceState {
+                node: DefId(78),
+                remaining: 200_000,
+                max: 200_000,
+                variant: 2,
+                owner: Some(PlayerId(4)),
+                animal: true,
+                decay_acc: 17,
+            }),
+            ..sample(10, None)
+        };
+        let bytes = postcard::to_allocvec(&hall).expect("serialize building with resource");
+        let restored: Entity = postcard::from_bytes(&bytes).expect("deserialize building");
+        assert_eq!(restored, hall);
+        let resource = restored.resource.as_ref().expect("resource survives");
+        assert_eq!(resource.remaining, 200_000);
+        assert_eq!(resource.variant, 2);
+        assert!(resource.animal);
+        assert_eq!(resource.owner, Some(PlayerId(4)));
+        assert_eq!(resource.decay_acc, 17);
     }
 
     #[test]
@@ -148,9 +249,46 @@ mod tests {
                 path: Vec::new(),
                 wait_ticks: 0,
                 repaths: 0,
+                gather: None,
             }
         );
         assert_eq!(unit.route, Route::None);
         assert!(unit.path.is_empty());
+        assert_eq!(unit.gather, None);
+    }
+
+    #[test]
+    fn building_state_complete_and_progress_checks() {
+        let complete = BuildingState::complete();
+        assert!(complete.is_complete());
+        assert_eq!(complete.build_ticks_left, 0);
+        let in_progress = BuildingState {
+            build_ticks_left: 35,
+        };
+        assert!(!in_progress.is_complete());
+    }
+
+    #[test]
+    fn gather_order_and_phase_round_trip() {
+        let target = EntityId {
+            index: 12,
+            generation: 2,
+        };
+        let order = Order::Gather { target };
+        assert_eq!(order, Order::Gather { target });
+        let bytes = postcard::to_allocvec(&order).expect("serialize gather order");
+        let restored: Order = postcard::from_bytes(&bytes).expect("deserialize gather order");
+        assert_eq!(restored, order);
+
+        for phase in [
+            GatherPhase::ToNode,
+            GatherPhase::Working,
+            GatherPhase::ToDropoff,
+            GatherPhase::BackToNode,
+        ] {
+            let bytes = postcard::to_allocvec(&phase).expect("serialize phase");
+            let restored: GatherPhase = postcard::from_bytes(&bytes).expect("deserialize phase");
+            assert_eq!(restored, phase);
+        }
     }
 }

@@ -57,6 +57,8 @@ impl EntityStore {
             pos,
             hp,
             unit: None,
+            building: None,
+            resource: None,
         });
         id
     }

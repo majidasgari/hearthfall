@@ -13,8 +13,10 @@ use crate::selection::Selection;
 
 const IDLE_FRAME_MS: u32 = 120;
 const MOVE_FRAME_MS: u32 = 90;
+const GATHER_FRAME_MS: u32 = 120;
 const IDLE_FRAMES: u32 = 2;
 const MOVE_FRAMES: u32 = 4;
+const GATHER_FRAMES: u32 = 2;
 const HEALTH_BAR_W: f32 = 22.0;
 const HEALTH_BAR_H: f32 = 3.0;
 const HEALTH_BAR_BG: Color = Color::new(0.1, 0.05, 0.05, 0.8);
@@ -100,6 +102,7 @@ fn frame_index(order: Order, anim_ms: u32) -> (&'static str, u32) {
     match order {
         Order::Idle => ("idle", (anim_ms / IDLE_FRAME_MS) % IDLE_FRAMES),
         Order::Move { .. } => ("move", (anim_ms / MOVE_FRAME_MS) % MOVE_FRAMES),
+        Order::Gather { .. } => ("gather", (anim_ms / GATHER_FRAME_MS) % GATHER_FRAMES),
     }
 }
 
@@ -348,6 +351,16 @@ mod tests {
         assert_eq!(frame_index(moving, 90), ("move", 1));
         assert_eq!(frame_index(moving, 270), ("move", 3));
         assert_eq!(frame_index(moving, 360), ("move", 0));
+        let gathering = Order::Gather {
+            target: EntityId {
+                index: 4,
+                generation: 1,
+            },
+        };
+        assert_eq!(frame_index(gathering, 0), ("gather", 0));
+        assert_eq!(frame_index(gathering, 119), ("gather", 0));
+        assert_eq!(frame_index(gathering, 120), ("gather", 1));
+        assert_eq!(frame_index(gathering, 240), ("gather", 0));
         assert_eq!(frame_key("settler", "idle", 3, 1), "unit/settler/idle/3/1");
         assert_eq!(
             frame_key("war_galley", "move", 7, 3),

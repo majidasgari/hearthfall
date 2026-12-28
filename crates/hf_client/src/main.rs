@@ -6,8 +6,10 @@ use hf_client::app::{App, Demo};
 use hf_client::assets::load_atlas;
 use hf_client::render::entities::draw_units;
 use hf_client::render::minimap::Minimap;
+use hf_client::render::objects;
 use hf_client::render::terrain;
 use hf_client::sheet;
+use hf_client::ui::hud;
 use macroquad::prelude::*;
 
 const DEFAULT_WIDTH: i32 = 1280;
@@ -123,15 +125,15 @@ fn window_conf() -> Conf {
     }
 }
 
-/// Draws the HUD lines: FPS, tick/turn/selection, and the hovered tile.
-fn draw_hud(app: &App, vp: (f32, f32)) {
-    let top = format!(
+/// Draws the debug lines: FPS, tick/turn/selection, and the hovered tile.
+fn draw_debug_hud(app: &App, vp: (f32, f32), offset: f32) {
+    let fps = format!(
         "FPS {}  tick {}  zoom {:.2}",
         get_fps(),
         app.clock.tick,
         app.camera.zoom
     );
-    draw_text(&top, 8.0, 20.0, 20.0, WHITE);
+    draw_text(&fps, 8.0, offset + 20.0, 20.0, WHITE);
 
     let (tick, turn) = match app.session.as_ref() {
         Some(session) => (session.world().tick, session.turn()),
@@ -141,7 +143,7 @@ fn draw_hud(app: &App, vp: (f32, f32)) {
     if app.demo == Demo::Pathing {
         status.push_str(&format!(" units across: {}", app.units_across()));
     }
-    draw_text(&status, 8.0, 44.0, 20.0, WHITE);
+    draw_text(&status, 8.0, offset + 44.0, 20.0, WHITE);
 
     if let Some(tile) = app.hover.or(app.selected)
         && let Some(terrain) = app.map.terrain(tile)
@@ -189,7 +191,7 @@ async fn main() {
     let mut app = App::new(cli.demo);
     let minimap = Minimap::build(&app.map);
     let sprite_demo = cli.demo == Demo::Sprites;
-    let session_demo = matches!(cli.demo, Demo::Match | Demo::Pathing);
+    let session_demo = matches!(cli.demo, Demo::Match | Demo::Pathing | Demo::Economy);
 
     let sprite_sheet = if sprite_demo {
         Some(load_sprite_demo(&assets_dir).await)
@@ -239,6 +241,7 @@ async fn main() {
             if let Some(atlas) = &atlas
                 && let Some(session) = app.session.as_ref()
             {
+                objects::draw_objects(session.world(), atlas, &app.camera, vp);
                 draw_units(
                     session.world(),
                     atlas,
@@ -251,7 +254,11 @@ async fn main() {
             }
             app.draw_drag_rect();
             minimap.draw(&app.camera, vp);
-            draw_hud(&app, vp);
+            if let Some(session) = app.session.as_ref() {
+                hud::draw_hud(session.world(), session.local_player(), &app.selection);
+            }
+            let top = if app.session.is_some() { 36.0 } else { 0.0 };
+            draw_debug_hud(&app, vp, top);
         }
 
         if let Some(path) = screenshot

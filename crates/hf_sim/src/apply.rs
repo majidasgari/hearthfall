@@ -3,16 +3,17 @@
 use hf_core::{EntityId, PlayerId, Pos};
 
 use crate::command::Command;
-use crate::entity::{Order, Route};
+use crate::entity::{GatherPhase, GatherState, Order, Route};
 use crate::event::SimEvent;
 use crate::world::World;
 
 /// Applies one command if it is valid. Returns `true` when the command had an effect.
 ///
 /// Every command is validated in the simulation; invalid commands are ignored and never panic.
-/// At this phase [`Command::Move`], [`Command::Stop`] and [`Command::Delete`] have an effect;
-/// all other commands are accepted by shape only and report `false`. Definitions are read
-/// from `world.data` whenever a command needs them.
+/// At this phase [`Command::Move`], [`Command::Gather`], [`Command::Stop`] and
+/// [`Command::Delete`] have an effect; all other commands are accepted by shape only
+/// and report `false`. Definitions are read from `world.data` whenever a command
+/// needs them.
 pub fn apply_command(
     world: &mut World,
     issuer: PlayerId,
@@ -22,6 +23,7 @@ pub fn apply_command(
     match cmd {
         Command::Delete { entity } => delete_entity(world, issuer, *entity, events),
         Command::Move { units, to, .. } => order_units(world, issuer, units, Some(*to)),
+        Command::Gather { units, target, .. } => gather_units(world, issuer, units, *target),
         Command::Stop { units } => order_units(world, issuer, units, None),
         _ => false,
     }
@@ -51,6 +53,7 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
                 unit.moving = true;
                 unit.route = Route::None;
                 unit.path.clear();
+                unit.gather = None;
                 unit.wait_ticks = 0;
                 unit.repaths = 0;
             }
@@ -61,6 +64,7 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
                 unit.moving = false;
                 unit.route = Route::None;
                 unit.path.clear();
+                unit.gather = None;
                 unit.wait_ticks = 0;
                 unit.repaths = 0;
             }
@@ -68,6 +72,67 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
         changed = true;
     }
     changed
+}
+
+/// Orders every owned unit in `units` to gather from the resource entity `target`.
+///
+/// The target must be live and carry resource state. A `field` node accepts only one
+/// worker: if any other unit already has `Order::Gather { target }` the command is
+/// ignored for that unit (every other unit id in `units` still gets its order).
+fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target: EntityId) -> bool {
+    let Some(target_entity) = world.entities.get(target) else {
+        return false;
+    };
+    let Some(resource) = target_entity.resource.as_ref() else {
+        return false;
+    };
+    let Some(node_def) = world.data.node(resource.node) else {
+        return false;
+    };
+    let yields = node_def.yields;
+    let is_field = node_def.key == "field";
+    let target_pos = target_entity.pos;
+    let mut changed = false;
+    for &id in units {
+        if is_field && has_other_gatherer(world, id, target) {
+            continue;
+        }
+        let Some(entity) = world.entities.get_mut(id) else {
+            continue;
+        };
+        if entity.owner != issuer {
+            continue;
+        }
+        let Some(unit) = entity.unit.as_mut() else {
+            continue;
+        };
+        unit.order = Order::Gather { target };
+        unit.gather = Some(GatherState {
+            target,
+            carrying: 0,
+            res: yields,
+            phase: GatherPhase::ToNode,
+        });
+        unit.dest = target_pos;
+        unit.moving = true;
+        unit.route = Route::None;
+        unit.path.clear();
+        unit.wait_ticks = 0;
+        unit.repaths = 0;
+        changed = true;
+    }
+    changed
+}
+
+/// True when a unit other than `except` already gathers `target`.
+fn has_other_gatherer(world: &World, except: EntityId, target: EntityId) -> bool {
+    world.entities.iter().any(|entity| {
+        entity.id != except
+            && entity
+                .unit
+                .as_ref()
+                .is_some_and(|unit| unit.order == Order::Gather { target })
+    })
 }
 
 fn delete_entity(

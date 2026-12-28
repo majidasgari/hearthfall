@@ -2,4 +2,5 @@
 
 pub mod entities;
 pub mod minimap;
+pub mod objects;
 pub mod terrain;

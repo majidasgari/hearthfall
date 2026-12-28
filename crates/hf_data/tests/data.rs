@@ -1,9 +1,9 @@
 use hf_data::{
-    BuildingDef, Def, GameData, LoadError, UnitDef, data_hash, load_default, load_from_dir,
-    load_from_str,
+    BuildingDef, Def, GameData, LoadError, UnitDef, data_hash, load_default, load_from_str,
 };
 const UNITS: &str = include_str!("../../../assets/data/units.toml");
 const BUILDINGS: &str = include_str!("../../../assets/data/buildings.toml");
+const RESOURCES: &str = include_str!("../../../assets/data/resources.toml");
 fn load() -> GameData {
     load_default().expect("default data must load")
 }
@@ -21,8 +21,8 @@ fn building<'a>(data: &'a GameData, key: &str) -> &'a BuildingDef {
     data.building(id)
         .unwrap_or_else(|| panic!("missing building def {key}"))
 }
-fn fail(units: &str, buildings: &str) -> LoadError {
-    load_from_str(units, buildings).expect_err("expected a load error")
+fn fail(units: &str, buildings: &str, resources: &str) -> LoadError {
+    load_from_str(units, buildings, resources).expect_err("expected a load error")
 }
 fn changed(text: &str, from: &str, to: &str) -> String {
     let changed = text.replacen(from, to, 1);
@@ -30,10 +30,10 @@ fn changed(text: &str, from: &str, to: &str) -> String {
     changed
 }
 fn unit_error(from: &str, to: &str) -> LoadError {
-    fail(&changed(UNITS, from, to), BUILDINGS)
+    fail(&changed(UNITS, from, to), BUILDINGS, RESOURCES)
 }
 fn building_error(from: &str, to: &str) -> LoadError {
-    fail(UNITS, &changed(BUILDINGS, from, to))
+    fail(UNITS, &changed(BUILDINGS, from, to), RESOURCES)
 }
 macro_rules! assert_error {
     ($error:expr, $expected:expr) => {
@@ -48,28 +48,29 @@ macro_rules! assert_error {
 #[test]
 fn default_data_has_expected_counts() {
     let data = load();
-    assert_eq!((data.unit_count(), data.building_count()), (38, 25));
+    assert_eq!(
+        (data.unit_count(), data.building_count(), data.node_count()),
+        (38, 25, 11)
+    );
     assert_eq!(data.units().count(), 38);
     assert_eq!(data.buildings().count(), 25);
+    assert_eq!(data.nodes().count(), 11);
 }
 #[test]
 fn def_ids_follow_file_order() {
     let data = load();
-    assert_eq!(data.defs.len(), 63);
+    assert_eq!(data.defs.len(), 74);
     for (index, def) in data.defs.iter().enumerate() {
         let id = match def {
             Def::Unit(unit) => unit.def_id,
             Def::Building(building) => building.def_id,
+            Def::Node(node) => node.def_id,
         };
         assert_eq!(usize::from(id.0), index);
     }
     assert!(data.unit_key("settler").unwrap().0 < 38);
     assert!(data.building_key("hall").unwrap().0 >= 38);
-}
-#[test]
-fn load_from_dir_matches_default() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
-    assert_eq!(load_from_dir(&dir).unwrap(), load());
+    assert_eq!(data.node_key("berry_bush").unwrap().0, 63);
 }
 #[test]
 fn spec_spot_checks() {
@@ -130,44 +131,8 @@ fn data_hash_is_stable_and_sensitive() {
     let second = load();
     assert_eq!(data_hash(&first), data_hash(&second));
     let changed = changed(UNITS, "cost = { food = 50 }", "cost = { food = 51 }");
-    let data = load_from_str(&changed, BUILDINGS).unwrap();
+    let data = load_from_str(&changed, BUILDINGS, RESOURCES).unwrap();
     assert_ne!(data_hash(&first), data_hash(&data));
-}
-#[test]
-fn game_data_postcard_round_trip() {
-    let data = load();
-    let bytes = postcard::to_allocvec(&data).unwrap();
-    let decoded: GameData = postcard::from_bytes(&bytes).unwrap();
-    assert_eq!(decoded, data);
-}
-#[test]
-fn syntax_errors_include_file_and_line() {
-    let error = fail("[[unit]\n", BUILDINGS);
-    assert_eq!(error.file, "units.toml");
-    assert!(error.to_string().contains("line"), "{error}");
-    let error = fail(UNITS, "[[building]\n");
-    assert_eq!(error.file, "buildings.toml");
-    assert!(error.to_string().contains("line"), "{error}");
-}
-#[test]
-fn unknown_fields_are_rejected_at_every_level() {
-    let error = fail("[extra]\n", BUILDINGS);
-    assert_eq!(error.file, "units.toml");
-    assert!(error.to_string().contains("extra"), "{error}");
-    let bad = changed(
-        UNITS,
-        "cost = { food = 50 }",
-        "cost = { food = 50, wood = 1 }",
-    );
-    assert!(fail(&bad, BUILDINGS).to_string().contains("wood"));
-    let bad = changed(
-        UNITS,
-        "bonuses = []",
-        "bonuses = [{ against = \"mounted\", amount = 1, extra = 1 }]",
-    );
-    assert!(fail(&bad, BUILDINGS).to_string().contains("extra"));
-    let bad = changed(BUILDINGS, "name = \"Hall\"", "name = \"Hall\"\nextra = 1");
-    assert!(fail(UNITS, &bad).to_string().contains("extra"));
 }
 #[test]
 fn validation_reports_every_message() {
@@ -177,7 +142,7 @@ fn validation_reports_every_message() {
         "era = 0\nfrom = \"hall\"",
     );
     let text = changed(&text, "speed = 900", "speed = 0");
-    let error = fail(&text, BUILDINGS);
+    let error = fail(&text, BUILDINGS, RESOURCES);
     assert_error!(error, "unit \"settler\": era 0 out of range 1..=4");
     assert_error!(error, "unit \"settler\": speed 0 must be > 0");
 }

@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use hf_core::{EntityId, Pos, Tile};
+use hf_core::{DefId, EntityId, Pos, Tile};
 
 use crate::entity::{Order, Route};
 use crate::path::flowfield::{FLOW_MIN_GROUP, compute};
 use crate::path::queue::{NODE_BUDGET_PER_TICK, PathRequest};
-use crate::path::{MoveLayer, PassGrid, layer_for};
+use crate::path::{MoveLayer, layer_for};
 use crate::systems::separation;
 use crate::world::World;
 
@@ -37,10 +37,9 @@ pub fn plan(world: &mut World) {
         if !unit.moving {
             continue;
         }
-        let Some(def) = world.data.unit(entity.def) else {
+        let Some(layer) = walker_layer(world, entity.def) else {
             continue;
         };
-        let layer = layer_for(def);
         let goal = unit.dest.tile();
         match unit.route {
             Route::None => candidates.push(Candidate {
@@ -120,7 +119,7 @@ pub fn plan(world: &mut World) {
     let extra = NODE_BUDGET_PER_TICK % count;
     for (index, layer) in layers.iter().enumerate() {
         let budget = base + u32::from((index as u32) < extra);
-        let grid = PassGrid::from_map(&world.map, *layer);
+        let grid = world.pass_grid(*layer);
         world.path_queue.process(&grid, budget, &mut results);
     }
     for (entity, path, complete) in results {
@@ -142,10 +141,10 @@ fn ensure_flow_routes(world: &mut World) {
         let Route::Flow(goal) = unit.route else {
             continue;
         };
-        let Some(def) = world.data.unit(entity.def) else {
+        let Some(layer) = walker_layer(world, entity.def) else {
             continue;
         };
-        let key = (goal, layer_for(def));
+        let key = (goal, layer);
         if !keys.contains(&key) {
             keys.push(key);
         }
@@ -161,12 +160,24 @@ fn ensure_flow_routes(world: &mut World) {
     }
 }
 
+/// Movement layer of an entity that can walk: real units by their tags/specials,
+/// animal resource nodes on land, everything else cannot move.
+pub(super) fn walker_layer(world: &World, def: DefId) -> Option<MoveLayer> {
+    if let Some(unit) = world.data.unit(def) {
+        Some(layer_for(unit))
+    } else if world.data.node(def).is_some_and(|node| node.is_animal()) {
+        Some(MoveLayer::Land)
+    } else {
+        None
+    }
+}
+
 /// Adds the flow field for `(goal, layer)` to the cache, computing it when missing.
 fn ensure_flow(world: &mut World, goal: Tile, layer: MoveLayer) {
     if flow_cached(world, goal, layer) {
         return;
     }
-    let grid = PassGrid::from_map(&world.map, layer);
+    let grid = world.pass_grid(layer);
     let field = compute(&grid, goal);
     if world.flows.len() >= FLOW_CACHE_MAX {
         world.flows.remove(0);

@@ -4,7 +4,7 @@ use hf_core::{EntityId, Pos, Tile, facing_from_delta, isqrt};
 
 use crate::entity::{Order, Route, UnitState};
 use crate::path::flowfield::{FlowField, compute};
-use crate::path::{DIRS, MoveLayer, PassGrid, layer_for};
+use crate::path::{DIRS, MoveLayer};
 use crate::world::World;
 
 /// Builds this tick's view of the flow fields used by moving `Route::Flow` units.
@@ -24,10 +24,9 @@ pub(super) fn active_flows(world: &World) -> Vec<(Tile, u8, FlowField)> {
         let Route::Flow(goal) = unit.route else {
             continue;
         };
-        let Some(def) = world.data.unit(entity.def) else {
+        let Some(layer) = super::walker_layer(world, entity.def) else {
             continue;
         };
-        let layer = layer_for(def);
         let key = layer.as_u8();
         if flows
             .iter()
@@ -43,7 +42,7 @@ pub(super) fn active_flows(world: &World) -> Vec<(Tile, u8, FlowField)> {
         {
             Some((_, _, field)) => field.clone(),
             None => {
-                let grid = PassGrid::from_map(&world.map, layer);
+                let grid = world.pass_grid(layer);
                 compute(&grid, goal)
             }
         };
@@ -70,11 +69,10 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
     if !unit.moving {
         return;
     }
-    let Some(def) = world.data.unit(entity.def) else {
+    let Some(layer) = super::walker_layer(world, entity.def) else {
         return;
     };
-    let mut remaining = i64::from((def.speed / 20).max(0));
-    let layer = layer_for(def);
+    let mut remaining = i64::from((world.speed_of(id) / 20).max(0));
     let mut pos = entity.pos;
     let dest = unit.dest;
     let mut route = unit.route;

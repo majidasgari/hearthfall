@@ -1,0 +1,88 @@
+//! End-of-demo summary lines for the scripted match, pathing and economy runs.
+
+use crate::app::{App, Demo};
+use crate::setup::PATHING_CROSS_X;
+use crate::ui::hud::gatherer_counts;
+
+impl App {
+    /// The summary line printed when the scripted match demo ends.
+    pub fn match_summary(&self) -> Option<String> {
+        let session = self.session.as_ref()?;
+        let world = session.world();
+        let moved = self
+            .settler_ids
+            .iter()
+            .zip(&self.settler_spawns)
+            .filter(|&(id, spawn)| {
+                world
+                    .entities
+                    .get(*id)
+                    .is_some_and(|entity| entity.pos != *spawn)
+            })
+            .count();
+        Some(format!(
+            "demo match: units {} selected {} ticks {} moved {}",
+            world.entities.len(),
+            self.selection.len(),
+            world.tick,
+            moved
+        ))
+    }
+
+    /// Number of live units strictly past the choke wall (`pos.x > 31_000`).
+    pub fn units_across(&self) -> usize {
+        let Some(session) = self.session.as_ref() else {
+            return 0;
+        };
+        session
+            .world()
+            .entities
+            .iter()
+            .filter(|entity| entity.unit.is_some() && entity.pos.x > PATHING_CROSS_X)
+            .count()
+    }
+
+    /// The summary line printed when the running demo ends, if it has one.
+    pub fn summary(&self) -> Option<String> {
+        match self.demo {
+            Demo::Match => self.match_summary(),
+            Demo::Pathing => {
+                let session = self.session.as_ref()?;
+                let world = session.world();
+                let units = world
+                    .entities
+                    .iter()
+                    .filter(|entity| entity.unit.is_some())
+                    .count();
+                Some(format!(
+                    "demo pathing: units {units} across {} ticks {}",
+                    self.units_across(),
+                    world.tick
+                ))
+            }
+            Demo::Economy => self.economy_summary(),
+            _ => None,
+        }
+    }
+
+    /// The summary line printed when the economy demo ends: totals in whole units
+    /// and the gatherer counts for food/timber/gold/stone.
+    pub fn economy_summary(&self) -> Option<String> {
+        let session = self.session.as_ref()?;
+        let world = session.world();
+        let player = world.player(session.local_player())?;
+        let resources = player.resources;
+        let gatherers = gatherer_counts(world, session.local_player());
+        Some(format!(
+            "demo economy: food {} timber {} gold {} stone {} gatherers {}/{}/{}/{}",
+            resources[0] / 1000,
+            resources[1] / 1000,
+            resources[2] / 1000,
+            resources[3] / 1000,
+            gatherers[0],
+            gatherers[1],
+            gatherers[2],
+            gatherers[3]
+        ))
+    }
+}

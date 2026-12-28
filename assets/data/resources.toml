@@ -1,0 +1,105 @@
+# Hearthfall resource node definitions (SPEC 5.1, phase 07).
+#
+# amount is in whole units (loaded as amount * 1000 thousandths); rate is
+# thousandths per second and must be a multiple of 20 (ticks per second);
+# speed is position units per second for animal nodes and must be a multiple
+# of 20; blocks marks nodes that block land movement while present.
+
+[[node]]
+id = "berry_bush"
+name = "Berry Bush"
+yields = "food"
+amount = 130
+rate = 320
+blocks = false
+speed = 0
+
+[[node]]
+id = "goat"
+name = "Goat"
+yields = "food"
+amount = 100
+rate = 340
+blocks = false
+speed = 900
+
+[[node]]
+id = "elk"
+name = "Elk"
+yields = "food"
+amount = 140
+rate = 400
+blocks = false
+speed = 1000
+
+[[node]]
+id = "tusker"
+name = "Tusker"
+yields = "food"
+amount = 340
+rate = 400
+blocks = false
+speed = 800
+
+[[node]]
+id = "field"
+name = "Field"
+yields = "food"
+amount = 200
+rate = 360
+blocks = false
+speed = 0
+
+[[node]]
+id = "shore_fish"
+name = "Shore Fish"
+yields = "food"
+amount = 220
+rate = 400
+blocks = false
+speed = 0
+
+[[node]]
+id = "deep_fish"
+name = "Deep Fish"
+yields = "food"
+amount = 220
+rate = 300
+blocks = false
+speed = 0
+
+[[node]]
+id = "fish_trap"
+name = "Fish Trap"
+yields = "food"
+amount = 700
+rate = 300
+blocks = true
+speed = 0
+
+[[node]]
+id = "tree"
+name = "Tree"
+yields = "timber"
+amount = 100
+rate = 380
+blocks = true
+speed = 0
+
+[[node]]
+id = "gold"
+name = "Gold"
+yields = "gold"
+amount = 800
+rate = 360
+blocks = true
+speed = 0
+
+[[node]]
+id = "stone"
+name = "Stone"
+yields = "stone"
+amount = 350
+rate = 340
+blocks = true
+speed = 0

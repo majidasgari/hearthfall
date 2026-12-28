@@ -1,7 +1,6 @@
-//! Loading, assembling and querying the unit and building tables.
+//! Loading and assembling the unit, building and resource-node tables.
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::fs;
 use std::path::Path;
 
@@ -9,22 +8,20 @@ use hf_core::{DefId, RES_SCALE, Resource, TICK_MS, TICKS_PER_SECOND};
 use serde::{Deserialize, Serialize};
 
 use crate::defs_building::{BuildingDef, BuildingsFile, RawBuilding};
+use crate::defs_node::{NodeDef, RawNode, ResourcesFile, convert_node};
 use crate::defs_unit::{Bonus, Cost, RawCost, RawUnit, UnitDef, UnitsFile};
+use crate::error::LoadError;
 use crate::validate;
 
 const UNITS_FILE: &str = "units.toml";
 const BUILDINGS_FILE: &str = "buildings.toml";
-
-macro_rules! load_error {
-    ($file:expr, $($arg:tt)*) => {
-        LoadError::new($file, format!($($arg)*))
-    };
-}
+pub(crate) const RESOURCES_FILE: &str = "resources.toml";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Def {
     Unit(UnitDef),
     Building(BuildingDef),
+    Node(NodeDef),
 }
 
 /// All loaded definitions, addressed by [`DefId`].
@@ -33,6 +30,7 @@ pub struct GameData {
     pub defs: Vec<Def>,
     pub unit_ids: BTreeMap<String, DefId>,
     pub building_ids: BTreeMap<String, DefId>,
+    pub node_ids: BTreeMap<String, DefId>,
 }
 
 impl GameData {
@@ -43,13 +41,13 @@ impl GameData {
     pub fn unit(&self, id: DefId) -> Option<&UnitDef> {
         match self.def(id)? {
             Def::Unit(unit) => Some(unit),
-            Def::Building(_) => None,
+            Def::Building(_) | Def::Node(_) => None,
         }
     }
 
     pub fn building(&self, id: DefId) -> Option<&BuildingDef> {
         match self.def(id)? {
-            Def::Unit(_) => None,
+            Def::Unit(_) | Def::Node(_) => None,
             Def::Building(building) => Some(building),
         }
     }
@@ -65,13 +63,13 @@ impl GameData {
     pub fn units(&self) -> impl Iterator<Item = &UnitDef> {
         self.defs.iter().filter_map(|def| match def {
             Def::Unit(unit) => Some(unit),
-            Def::Building(_) => None,
+            Def::Building(_) | Def::Node(_) => None,
         })
     }
 
     pub fn buildings(&self) -> impl Iterator<Item = &BuildingDef> {
         self.defs.iter().filter_map(|def| match def {
-            Def::Unit(_) => None,
+            Def::Unit(_) | Def::Node(_) => None,
             Def::Building(building) => Some(building),
         })
     }
@@ -85,41 +83,20 @@ impl GameData {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LoadError {
-    pub file: String,
-    pub messages: Vec<String>,
-}
-
-impl LoadError {
-    fn new(file: &str, message: String) -> Self {
-        Self {
-            file: file.to_owned(),
-            messages: vec![message],
-        }
-    }
-}
-
-impl fmt::Display for LoadError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.file, self.messages.join("; "))
-    }
-}
-
-impl std::error::Error for LoadError {}
-
 /// Loads the definitions embedded from `assets/data`.
 pub fn load_default() -> Result<GameData, LoadError> {
     load_from_str(
         include_str!("../../../assets/data/units.toml"),
         include_str!("../../../assets/data/buildings.toml"),
+        include_str!("../../../assets/data/resources.toml"),
     )
 }
 
 pub fn load_from_dir(dir: &Path) -> Result<GameData, LoadError> {
     let units = read_toml(dir, UNITS_FILE)?;
     let buildings = read_toml(dir, BUILDINGS_FILE)?;
-    load_from_str(&units, &buildings)
+    let resources = read_toml(dir, RESOURCES_FILE)?;
+    load_from_str(&units, &buildings, &resources)
 }
 
 fn read_toml(dir: &Path, file: &str) -> Result<String, LoadError> {
@@ -128,9 +105,14 @@ fn read_toml(dir: &Path, file: &str) -> Result<String, LoadError> {
         .map_err(|error| load_error!(file, "failed to read {}: {error}", path.display()))
 }
 
-pub fn load_from_str(units_toml: &str, buildings_toml: &str) -> Result<GameData, LoadError> {
+pub fn load_from_str(
+    units_toml: &str,
+    buildings_toml: &str,
+    resources_toml: &str,
+) -> Result<GameData, LoadError> {
     let mut units: UnitsFile = parse_toml(units_toml, UNITS_FILE)?;
     let buildings: BuildingsFile = parse_toml(buildings_toml, BUILDINGS_FILE)?;
+    let resources: ResourcesFile = parse_toml(resources_toml, RESOURCES_FILE)?;
     for unit in &mut units.unit {
         if unit.from.as_deref() == Some("") {
             unit.from = None;
@@ -140,7 +122,7 @@ pub fn load_from_str(units_toml: &str, buildings_toml: &str) -> Result<GameData,
         }
     }
 
-    let report = validate::validate(&units.unit, &buildings.building);
+    let report = validate::validate(&units.unit, &buildings.building, &resources.node);
     if !report.is_empty() {
         let file = report.file_label();
         let messages = report.messages();
@@ -149,17 +131,24 @@ pub fn load_from_str(units_toml: &str, buildings_toml: &str) -> Result<GameData,
             messages,
         });
     }
-    assemble(units.unit, buildings.building)
+    assemble(units.unit, buildings.building, resources.node)
 }
 
 fn parse_toml<'de, T: Deserialize<'de>>(text: &'de str, file: &str) -> Result<T, LoadError> {
     toml::from_str(text).map_err(|error| LoadError::new(file, error.to_string()))
 }
 
-fn assemble(units: Vec<RawUnit>, buildings: Vec<RawBuilding>) -> Result<GameData, LoadError> {
+fn assemble(
+    units: Vec<RawUnit>,
+    buildings: Vec<RawBuilding>,
+    nodes: Vec<RawNode>,
+) -> Result<GameData, LoadError> {
     let unit_count = units.len();
+    let building_count = buildings.len();
+    let node_offset = unit_count + building_count;
     let mut unit_ids = BTreeMap::new();
     let mut building_ids = BTreeMap::new();
+    let mut node_ids = BTreeMap::new();
     for (index, unit) in units.iter().enumerate() {
         unit_ids.insert(unit.id.clone(), def_id(index, UNITS_FILE)?);
     }
@@ -169,8 +158,14 @@ fn assemble(units: Vec<RawUnit>, buildings: Vec<RawBuilding>) -> Result<GameData
             def_id(unit_count + index, BUILDINGS_FILE)?,
         );
     }
+    for (index, node) in nodes.iter().enumerate() {
+        node_ids.insert(
+            node.id.clone(),
+            def_id(node_offset + index, RESOURCES_FILE)?,
+        );
+    }
 
-    let mut defs = Vec::with_capacity(units.len() + buildings.len());
+    let mut defs = Vec::with_capacity(units.len() + buildings.len() + nodes.len());
     for (index, unit) in units.into_iter().enumerate() {
         let def = convert_unit(unit, def_id(index, UNITS_FILE)?, &unit_ids, &building_ids)?;
         defs.push(Def::Unit(def));
@@ -184,10 +179,15 @@ fn assemble(units: Vec<RawUnit>, buildings: Vec<RawBuilding>) -> Result<GameData
         )?;
         defs.push(Def::Building(def));
     }
+    for (index, node) in nodes.into_iter().enumerate() {
+        let def = convert_node(node, def_id(node_offset + index, RESOURCES_FILE)?)?;
+        defs.push(Def::Node(def));
+    }
     Ok(GameData {
         defs,
         unit_ids,
         building_ids,
+        node_ids,
     })
 }
 
@@ -367,31 +367,5 @@ fn resolve(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::load_from_str;
-
-    const UNITS: &str = "[[unit]]\nid = \"x\"\nname = \"X\"\nera = 1\ncost = { food = 1 }\nhp = 10\nattack = 0\narmor_melee = 0\narmor_pierce = 0\nrange = 0\nreload_ms = 0\nspeed = 100\nline = \"x\"\nsight = 1\n";
-    const BUILDINGS: &str = "[[building]]\nid = \"b\"\nname = \"B\"\nera = 1\nbuild_s = 20\nhp = 100\nw = 1\nh = 1\nsight = 1\n";
-
-    #[test]
-    fn syntax_errors_include_file_and_line() {
-        let error = load_from_str("[[unit]\n", BUILDINGS).unwrap_err();
-        assert_eq!(error.file, "units.toml");
-        assert!(error.to_string().contains("line"), "{error}");
-        let error = load_from_str(UNITS, "[[building]\n").unwrap_err();
-        assert_eq!(error.file, "buildings.toml");
-        assert!(error.to_string().contains("line"), "{error}");
-    }
-
-    #[test]
-    fn defaults_and_empty_strings() {
-        let units = UNITS.replace("sight = 1", "from = \"\"\nupgrades_to = \"\"\nsight = 1");
-        let data = load_from_str(&units, BUILDINGS).unwrap();
-        let unit = data.unit(data.unit_key("x").unwrap()).unwrap();
-        assert_eq!(
-            (unit.accuracy_permille, unit.carry, unit.min_range),
-            (1000, 10, 0)
-        );
-        assert_eq!((unit.from, unit.upgrades_to), (None, None));
-    }
-}
+#[path = "load_tests.rs"]
+mod tests;

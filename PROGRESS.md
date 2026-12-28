@@ -1,5 +1,5 @@
 ## Current task
-5.1, 5.2, 5.3, 5.4
+6.1, 6.2, 6.3, 6.4
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -21,6 +21,10 @@
 - 5.4 — flow fields for 8+ shared destinations, 100-unit choke demo — hermes
 - 5.1–5.4 — phase 06b review fixes: strict Move tests, step carry, incomplete-path stop, separation contract, flow cache eviction — hermes
 - 5.1–5.4 — phase 06c review fixes: contract separation push for every pair, 12-settler test at 60 ticks, non-unit entities skipped by the stuck detector — hermes
+- 6.1 — resource node data (11 nodes), GameData nodes, resource/building entities, pass grid, HUD totals — hermes
+- 6.2 — gather and drop-off cycle, one-worker fields, HUD gatherer counts — hermes
+- 6.3 — field buildings with 200 food and 70-timber auto-reseed — hermes
+- 6.4 — goat herding/claims, elk flee and carcass decay, tusker chase and bite — hermes
 
 ## Blocked
 
@@ -38,3 +42,8 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo match
 cargo test -p hf_sim --test pathing
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo pathing --frames 700 --fixed-dt 50 --screenshot docs/screenshots/phase06.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo pathing
+cargo test -p hf_sim --test gather
+cargo test -p hf_sim --test herd
+cargo test -p hf_sim --test apply_gather
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo economy --frames 900 --fixed-dt 50 --screenshot docs/screenshots/phase07.png
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo economy

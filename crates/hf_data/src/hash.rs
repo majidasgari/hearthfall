@@ -21,14 +21,19 @@ mod tests {
     use crate::load_from_str;
 
     const UNITS: &str = "[[unit]]\nid = \"x\"\nname = \"X\"\nera = 1\ncost = { food = 1 }\nhp = 10\nattack = 0\narmor_melee = 0\narmor_pierce = 0\nrange = 0\nreload_ms = 0\nspeed = 100\nline = \"x\"\nsight = 1\n";
+    const NODES: &str = "[[node]]\nid = \"tree\"\nname = \"Tree\"\nyields = \"timber\"\namount = 100\nrate = 380\nblocks = true\nspeed = 0\n";
 
     #[test]
     fn hash_is_stable_and_sensitive_to_data() {
-        let first = load_from_str(UNITS, "").unwrap();
-        let second = load_from_str(UNITS, "").unwrap();
+        let first = load_from_str(UNITS, "", NODES).unwrap();
+        let second = load_from_str(UNITS, "", NODES).unwrap();
         assert_eq!(data_hash(&first), data_hash(&second));
 
-        let changed = load_from_str(&UNITS.replace("hp = 10", "hp = 11"), "").unwrap();
+        let changed = load_from_str(&UNITS.replace("hp = 10", "hp = 11"), "", NODES).unwrap();
+        assert_ne!(data_hash(&first), data_hash(&changed));
+
+        let nodes = NODES.replace("amount = 100", "amount = 101");
+        let changed = load_from_str(UNITS, "", &nodes).unwrap();
         assert_ne!(data_hash(&first), data_hash(&changed));
     }
 }
