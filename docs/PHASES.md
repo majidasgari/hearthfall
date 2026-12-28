@@ -6,25 +6,25 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 | phase | tasks | title | spec | status |
 |---|---|---|---|---|
 | 01 | 0.1 | M0 setup | specs/phase01_m0.md | done `979332d` |
-| 02 | 1.1–1.4 | M1 core | specs/phase02_m1_core.md | in progress |
-| 03 | 2.1–2.3 | M2 window, iso terrain, camera, minimap | specs/phase03_m2_window_map.md | written |
-| 04 | 3.1–3.2 | M3 data definitions, validator, gen_assets, atlas | — | planned |
-| 05 | 4.1–4.3 | M4 units through the command pipeline | — | planned |
-| 06 | 5.1–5.4 | M5 pathfinding | — | planned |
-| 07 | 6.1–6.4 | M6 economy | — | planned |
-| 08 | 7.1–7.4 | M7 building | — | planned |
-| 09 | 8.1–8.3 | M8 eras and technology | — | planned |
-| 10 | 9.1–9.5 | M9 combat | — | planned |
-| 11 | 10.1–10.2 | M10 vision | — | planned |
-| 12 | 11.1–11.6 | M11 multiplayer (lockstep) | — | planned |
-| 13 | 12.1–12.4 | M12 fortifications and siege | — | planned |
-| 14 | 13.1–13.4 | M13 naval | — | planned |
-| 15 | 14.1–14.5 | M14 support systems | — | planned |
-| 16 | 15.1–15.9 | M15 factions | — | planned |
-| 17 | 16.1–16.9 | M16 maps | — | planned |
-| 18 | 17.1–17.6 | M17 AI | — | planned |
-| 19 | 18.1–18.3 | M18 victory and modes | — | planned |
-| 20 | 19.1–19.4 | M19 controls | — | planned |
-| 21 | 20.1–20.4 | M20 persistence (save, replays, reconnect, spectators) | — | planned |
-| 22 | 21.1–21.9 | M21 editor and campaign | — | planned |
-| 23 | 22.1–22.6 | M22 finish | — | planned |
+| 02 | 1.1–1.4 | M1 core | specs/phase02_m1_core.md | done `1e225bc` |
+| 03 | 2.1–2.3 | M2 window, iso terrain, camera, minimap | specs/phase03_m2_window_map.md | done (pending commit) |
+| 04 | 3.1–3.2 | M3 data definitions, validator, gen_assets, atlas | specs/phase04_m3_data_assets.md | written |
+| 05 | 4.1–4.3 | M4 units through the command pipeline | specs/phase05_m4_units_pipeline.md | written |
+| 06 | 5.1–5.4 | M5 pathfinding | specs/phase06_m5_pathfinding.md | written |
+| 07 | 6.1–6.4 | M6 economy | specs/phase07_m6_economy.md | written |
+| 08 | 7.1–7.4 | M7 building | specs/phase08_m7_building.md | written |
+| 09 | 8.1–8.3 | M8 eras and technology | specs/phase09_m8_eras_tech.md | written |
+| 10 | 9.1–9.5 | M9 combat | specs/phase10_m9_combat.md | written |
+| 11 | 10.1–10.2 | M10 vision | specs/phase11_m10_vision.md | written |
+| 12 | 11.1–11.6 | M11 multiplayer (lockstep) | specs/phase12_m11_multiplayer.md | written |
+| 13 | 12.1–12.4 | M12 fortifications and siege | specs/phase13_m12_fortifications.md | written |
+| 14 | 13.1–13.4 | M13 naval | specs/phase14_m13_naval.md | written |
+| 15 | 14.1–14.5 | M14 support systems | specs/phase15_m14_support.md | written |
+| 16 | 15.1–15.9 | M15 factions | specs/phase16_m15_factions.md | written |
+| 17 | 16.1–16.9 | M16 maps | specs/phase17_m16_maps.md | written |
+| 18 | 17.1–17.6 | M17 AI | specs/phase18_m17_ai.md | written |
+| 19 | 18.1–18.3 | M18 victory and modes | specs/phase19_m18_victory_modes.md | written |
+| 20 | 19.1–19.4 | M19 controls | specs/phase20_m19_controls.md | written |
+| 21 | 20.1–20.4 | M20 persistence (save, replays, reconnect, spectators) | specs/phase21_m20_persistence.md | written |
+| 22 | 21.1–21.9 | M21 editor and campaign | specs/phase22_m21_editor_campaign.md | written |
+| 23 | 22.1–22.6 | M22 finish | specs/phase23_m22_finish.md | written |

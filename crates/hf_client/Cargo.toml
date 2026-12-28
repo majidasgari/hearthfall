@@ -2,3 +2,8 @@
 name = "hf_client"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+hf_core = { path = "../hf_core" }
+hf_sim = { path = "../hf_sim" }
+macroquad = { workspace = true }

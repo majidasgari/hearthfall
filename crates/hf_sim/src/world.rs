@@ -9,6 +9,7 @@ use crate::apply;
 use crate::checksum;
 use crate::command::Command;
 use crate::event::SimEvent;
+use crate::map::{Map, Terrain};
 use crate::player::Player;
 use crate::store::EntityStore;
 
@@ -22,6 +23,7 @@ pub struct World {
     pub rng: Pcg32,
     pub entities: EntityStore,
     pub players: Vec<Player>,
+    pub map: Map,
 }
 
 impl World {
@@ -34,6 +36,7 @@ impl World {
             players: (0..PLAYER_MAX)
                 .map(|index| Player::new(PlayerId(index as u8)))
                 .collect(),
+            map: Map::new(64, 64, Terrain::Grass),
         }
     }
 
