@@ -193,6 +193,9 @@ impl App {
         if is_key_pressed(KeyCode::H) {
             self.focus_home(vp);
         }
+        if self.handle_minimap_click(mouse, vp) {
+            return;
+        }
 
         if self.placement.def.is_some() {
             self.handle_placement_input(mouse, vp);

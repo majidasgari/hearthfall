@@ -64,7 +64,7 @@ impl Camera {
     }
 
     /// Keeps the camera centre within the map's isometric bounds plus at most
-    /// half a viewport of overscroll in iso x and iso y.
+    /// 20% of a half-viewport of overscroll in iso x and iso y.
     pub fn clamp_to_map(&mut self, map: &Map, vp: (f32, f32)) {
         let max_x = map.width().saturating_sub(1);
         let max_y = map.height().saturating_sub(1);
@@ -86,8 +86,10 @@ impl Camera {
             .fold(f32::NEG_INFINITY, f32::max);
         let half_x = vp.0 / (2.0 * self.zoom);
         let half_y = vp.1 / (2.0 * self.zoom);
-        self.x = self.x.clamp(min_x - half_x, max_iso_x + half_x);
-        self.y = self.y.clamp(min_y - half_y, max_iso_y + half_y);
+        let scroll_x = half_x * 0.2;
+        let scroll_y = half_y * 0.2;
+        self.x = self.x.clamp(min_x - scroll_x, max_iso_x + scroll_x);
+        self.y = self.y.clamp(min_y - scroll_y, max_iso_y + scroll_y);
     }
 
     /// Inclusive, conservative tile bounds covering the viewport.
@@ -287,14 +289,15 @@ mod tests {
         let map = hf_sim::Map::new(12, 8, hf_sim::Terrain::Grass);
         let vp = (800.0, 600.0);
         let half = (vp.0 / 2.0, vp.1 / 2.0);
+        let overscroll = (half.0 * 0.2, half.1 * 0.2);
         let top_left = tile_center_iso(Tile { x: 0, y: 0 });
         let top_right = tile_center_iso(Tile { x: 11, y: 0 });
         let bottom_left = tile_center_iso(Tile { x: 0, y: 7 });
         let bottom_right = tile_center_iso(Tile { x: 11, y: 7 });
-        let x_lo = bottom_left.0 - half.0;
-        let x_hi = top_right.0 + half.0;
-        let y_lo = top_left.1 - half.1;
-        let y_hi = bottom_right.1 + half.1;
+        let x_lo = bottom_left.0 - overscroll.0;
+        let x_hi = top_right.0 + overscroll.0;
+        let y_lo = top_left.1 - overscroll.1;
+        let y_hi = bottom_right.1 + overscroll.1;
 
         let mut camera = Camera::new(-1.0e6, 1.0e6);
         camera.clamp_to_map(&map, vp);

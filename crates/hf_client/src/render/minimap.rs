@@ -196,6 +196,35 @@ fn minimap_origin(vp: (f32, f32)) -> (f32, f32) {
     (vp.0 - MINIMAP_SIZE - MARGIN, vp.1 - MINIMAP_SIZE - MARGIN)
 }
 
+/// Maps a screen point inside the minimap rectangle to the map tile under it.
+/// Returns `None` for a point outside the rectangle or an empty map.
+pub fn minimap_tile_at(
+    point: (f32, f32),
+    vp: (f32, f32),
+    map_width: u16,
+    map_height: u16,
+) -> Option<Tile> {
+    if map_width == 0 || map_height == 0 {
+        return None;
+    }
+    let (box_x, box_y) = minimap_origin(vp);
+    if point.0 < box_x
+        || point.0 >= box_x + MINIMAP_SIZE
+        || point.1 < box_y
+        || point.1 >= box_y + MINIMAP_SIZE
+    {
+        return None;
+    }
+    let nx = (point.0 - box_x) / MINIMAP_SIZE;
+    let ny = (point.1 - box_y) / MINIMAP_SIZE;
+    let x = (nx * f32::from(map_width)).floor() as u32;
+    let y = (ny * f32::from(map_height)).floor() as u32;
+    Some(Tile {
+        x: x.min(u32::from(map_width - 1)) as u16,
+        y: y.min(u32::from(map_height - 1)) as u16,
+    })
+}
+
 /// Screen coordinate of minimap edge `index` along an axis of `map_tiles`
 /// tiles: edge `i` is at `box_start + i * MINIMAP_SIZE / map_tiles`.
 ///
@@ -256,113 +285,5 @@ fn shaded(base: Color, elevation: u8) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    const ME: PlayerId = PlayerId(0);
-
-    /// Writes one vision cell directly, allocating an all-zero grid first.
-    fn set_vision(world: &mut World, player: PlayerId, tile: Tile, state: u8) {
-        let width = usize::from(world.map.width());
-        let height = usize::from(world.map.height());
-        let slot = &mut world.players[player.index()];
-        if slot.vision.len() != width * height {
-            slot.vision = vec![0; width * height];
-        }
-        slot.vision[usize::from(tile.y) * width + usize::from(tile.x)] = state;
-    }
-
-    #[test]
-    fn minimap_fog_colors_match_vision_states() {
-        assert_eq!(minimap_fog_color(0), Some(Color::new(0.0, 0.0, 0.0, 1.0)));
-        assert_eq!(minimap_fog_color(1), Some(Color::new(0.0, 0.0, 0.0, 0.55)));
-        assert_eq!(minimap_fog_color(2), None);
-        // Unexpected values are treated as unexplored, never as visible.
-        assert_eq!(minimap_fog_color(9), Some(UNEXPLORED_FOG));
-    }
-
-    #[test]
-    fn minimap_fog_state_follows_the_world_vision_grid() {
-        let mut world = World::new(7);
-        let tiles = [
-            (Tile { x: 3, y: 3 }, 0u8, 0u8),
-            (Tile { x: 4, y: 3 }, 1, 1),
-            (Tile { x: 5, y: 3 }, 2, 2),
-        ];
-        for &(tile, state, _) in &tiles {
-            set_vision(&mut world, ME, tile, state);
-        }
-        for &(tile, _, expected) in &tiles {
-            assert_eq!(
-                minimap_fog_state(&world, ME, tile),
-                expected,
-                "tile ({},{})",
-                tile.x,
-                tile.y
-            );
-        }
-        // An empty vision grid, and a player id outside the eight slots, make
-        // visible tiles count as unexplored.
-        let empty = World::new(7);
-        let visible = Tile { x: 5, y: 3 };
-        assert_eq!(minimap_fog_state(&empty, ME, visible), 0);
-        assert_eq!(minimap_fog_state(&world, PlayerId(200), visible), 0);
-    }
-
-    #[test]
-    fn ping_normalisation_covers_origin_and_full_extent() {
-        assert_eq!(ping_normalised(Pos::new(0, 0), 48, 48), (0.0, 0.0));
-        assert_eq!(
-            ping_normalised(Pos::new(48_000, 48_000), 48, 48),
-            (1.0, 1.0)
-        );
-        assert_eq!(
-            ping_normalised(Pos::new(24_000, 12_000), 48, 48),
-            (0.5, 0.25)
-        );
-    }
-
-    #[test]
-    fn ping_normalisation_clamps_into_the_box() {
-        assert_eq!(ping_normalised(Pos::new(-5_000, -1), 48, 48), (0.0, 0.0));
-        assert_eq!(
-            ping_normalised(Pos::new(1_000_000, 1_000_000), 48, 48),
-            (1.0, 1.0)
-        );
-        assert_eq!(ping_normalised(Pos::new(96_000, -1), 48, 48), (1.0, 0.0));
-    }
-
-    #[test]
-    fn ping_normalisation_handles_empty_maps() {
-        // An empty map counts as one tile per axis: no NaN, no panic, clamped.
-        assert_eq!(ping_normalised(Pos::new(0, 0), 0, 0), (0.0, 0.0));
-        assert_eq!(
-            ping_normalised(Pos::new(250_000, 250_000), 0, 0),
-            (1.0, 1.0)
-        );
-        assert_eq!(ping_normalised(Pos::new(-1, -1), 0, 0), (0.0, 0.0));
-        // One position unit one thousandth of the single-tile axis.
-        let (x, y) = ping_normalised(Pos::new(500, 250), 0, 0);
-        assert!((x - 0.5).abs() < 1e-6 && (y - 0.25).abs() < 1e-6);
-    }
-
-    #[test]
-    fn minimap_edges_tile_the_box_exactly() {
-        let (box_x, box_y) = minimap_origin((800.0, 600.0));
-        assert_eq!((box_x, box_y), (592.0, 392.0));
-        for tiles in [1u16, 3, 48, 240, 1000] {
-            assert_eq!(minimap_edge(box_x, 0, tiles), box_x);
-            let last = minimap_edge(box_x, tiles, tiles);
-            assert!(
-                (last - (box_x + MINIMAP_SIZE)).abs() < 0.01,
-                "last edge {last} for {tiles} tiles"
-            );
-            for i in 0..tiles {
-                let left = minimap_edge(box_x, i, tiles);
-                let right = minimap_edge(box_x, i + 1, tiles);
-                assert!(left >= box_x && right <= box_x + MINIMAP_SIZE);
-                assert!(right > left, "edge {i} of {tiles} tiles");
-            }
-        }
-        assert_eq!(minimap_edge(10.0, 3, 0), 10.0);
-    }
+    include!("minimap_tests.rs");
 }

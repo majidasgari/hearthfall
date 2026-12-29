@@ -39,14 +39,16 @@ fn draw_debug_hud(app: &App, vp: (f32, f32), offset: f32) {
     }
     draw_text(&status, 8.0, offset + 44.0, 20.0, WHITE);
 
+    let mut next_line = offset + 68.0;
     if app.desync.is_some() {
         draw_text(
             "DESYNC — see logs/desync_*.txt",
             8.0,
-            offset + 68.0,
+            next_line,
             20.0,
             Color::new(1.0, 0.35, 0.3, 1.0),
         );
+        next_line += 24.0;
     } else if let Some(session) = app.session.as_ref()
         && let Some(net) = session.as_net()
         && let hf_net::NetStatus::Waiting(slot) = net.status()
@@ -54,11 +56,19 @@ fn draw_debug_hud(app: &App, vp: (f32, f32), offset: f32) {
         draw_text(
             format!("WAITING for slot {slot} to submit its turn"),
             8.0,
-            offset + 68.0,
+            next_line,
             20.0,
             Color::new(1.0, 0.8, 0.3, 1.0),
         );
+        next_line += 24.0;
     }
+    draw_text(
+        "WASD/arrows pan  wheel zoom  middle-drag pan  H home",
+        8.0,
+        next_line,
+        20.0,
+        WHITE,
+    );
 
     if let Some(tile) = app.hover.or(app.selected)
         && let Some(terrain) = app.map.terrain(tile)
@@ -195,7 +205,9 @@ async fn amain(cli: Cli) {
                 {
                     let world = session.world();
                     let me = session.local_player();
-                    fog::draw_fog(world, me, &app.camera, vp);
+                    if app.demo == Demo::Fog {
+                        fog::draw_fog(world, me, &app.camera, vp);
+                    }
                     objects::draw_objects(world, me, atlas, &app.camera, vp);
                     app.last_seen.draw(world, me, atlas, &app.camera, vp);
                     draw_units(
@@ -214,7 +226,7 @@ async fn amain(cli: Cli) {
                 app.draw_drag_rect();
                 if let Some(minimap) = minimap.as_ref() {
                     match app.session.as_ref() {
-                        Some(session) => {
+                        Some(session) if app.demo == Demo::Fog => {
                             minimap.draw_world(
                                 session.world(),
                                 session.local_player(),
@@ -222,7 +234,7 @@ async fn amain(cli: Cli) {
                                 vp,
                             );
                         }
-                        None => minimap.draw(&app.camera, vp),
+                        _ => minimap.draw(&app.camera, vp),
                     }
                     let ping_tick = app
                         .session

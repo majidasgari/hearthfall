@@ -2,9 +2,11 @@
 
 use hf_core::PlayerId;
 use hf_sim::{Entity, Pos, World};
+use macroquad::prelude::{MouseButton, is_mouse_button_down};
 
 use crate::app::App;
 use crate::iso::pos_to_iso;
+use crate::render::minimap::minimap_tile_at;
 
 /// Distance in pixels from a screen edge that triggers edge scrolling.
 const EDGE_MARGIN: f32 = 20.0;
@@ -27,6 +29,22 @@ pub(crate) fn edge_axes(mouse: (f32, f32), vp: (f32, f32)) -> (f32, f32) {
 }
 
 impl App {
+    /// Left click or drag inside the minimap centres the camera on that tile.
+    /// Returns true while the minimap owns the pointer so the map click logic
+    /// does not also run.
+    pub(crate) fn handle_minimap_click(&mut self, mouse: (f32, f32), vp: (f32, f32)) -> bool {
+        if !is_mouse_button_down(MouseButton::Left) {
+            return false;
+        }
+        let Some(tile) = minimap_tile_at(mouse, vp, self.map.width(), self.map.height()) else {
+            return false;
+        };
+        self.camera.focus_tile(tile);
+        self.camera.clamp_to_map(&self.map, vp);
+        self.select_drag = None;
+        true
+    }
+
     /// `H`: centre the camera on the local player's Hall, else first owned
     /// building, else first owned unit.
     pub(crate) fn focus_home(&mut self, vp: (f32, f32)) {

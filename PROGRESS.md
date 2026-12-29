@@ -1,5 +1,5 @@
 ## Current task
-polish (camera controls) — edge gate, map clamp and H focus applied; check green; ready for review
+polish 2 (fog gate, camera overscroll, minimap drag, debug hint) — implemented; check green; ready for review
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -71,6 +71,7 @@ polish (camera controls) — edge gate, map clamp and H focus applied; check gre
 - 14.5 — diplomacy matrix, `relation`/`allied`/`hostile`, `SetDiplomacy`, cartography shared ally vision — hermes
 - 14.1–14.5 — phase 15 review fixes (round 1): relic rejected by gather eligibility, conversion rejects non-unit/building targets, directional cartography vision — hermes
 - polish — playable camera controls: pointer edge gate, map-clamped camera and H go-to-Hall focus — hermes
+- polish 2 — fog overlay only in fog demo, 20% map overscroll, minimap click/drag camera and debug controls hint — hermes
 
 ## Blocked
 
