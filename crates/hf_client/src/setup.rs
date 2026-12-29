@@ -33,6 +33,10 @@ pub const BUILD_COTTAGE_TILE: Tile = Tile { x: 12, y: 18 };
 const BUILD_FOCUS: Pos = Pos::new(15_000, 15_500);
 /// Camera zoom of the build demo so hall, barracks and cottage all fit.
 const BUILD_ZOOM: f32 = 1.0;
+/// Camera centre of the tech demo, between its hall and support buildings.
+const TECH_FOCUS: Pos = Pos::new(16_000, 18_000);
+/// Camera zoom of the tech demo so hall, granary, sawpit and barracks fit.
+const TECH_ZOOM: f32 = 1.0;
 
 /// Camera framing for a demo map, focusing on the scripted action where there is one.
 pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
@@ -67,6 +71,14 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
                 x,
                 y,
                 zoom: BUILD_ZOOM,
+            }
+        }
+        Demo::Tech => {
+            let (x, y) = pos_to_iso(TECH_FOCUS.x, TECH_FOCUS.y);
+            Camera {
+                x,
+                y,
+                zoom: TECH_ZOOM,
             }
         }
         _ => {
@@ -271,6 +283,60 @@ pub fn build_setup() -> BuildSetup {
     }
     let session = LocalSession::new(Game::from_world(world), owner);
     BuildSetup {
+        session,
+        settler_ids,
+        settler_spawns,
+        hall,
+    }
+}
+
+/// The `--demo tech` world: hall, granary, sawpit, barracks and six settlers
+/// with a large stockpile for research.
+pub struct TechSetup {
+    pub session: LocalSession,
+    pub settler_ids: Vec<EntityId>,
+    pub settler_spawns: Vec<Pos>,
+    /// The player's hall, used for scripted research.
+    pub hall: Option<EntityId>,
+}
+
+/// Spawns the `--demo tech` world for player 0 on the 48x48 build map.
+pub fn tech_setup() -> TechSetup {
+    const BUILDINGS: [(&str, u16, u16); 4] = [
+        ("hall", 12, 12),
+        ("granary", 18, 12),
+        ("sawpit", 12, 20),
+        ("barracks", 18, 20),
+    ];
+    const SETTLER_TILES: [(u16, u16); 6] =
+        [(14, 17), (15, 17), (16, 17), (14, 18), (15, 18), (16, 18)];
+
+    let owner = PlayerId(0);
+    let mut world = World::new(17);
+    world.map = build_map();
+    world.players[0].resources = [3_000_000; 4];
+    let mut hall = None;
+    for (key, x, y) in BUILDINGS {
+        if let Some(def) = world.data.building_key(key)
+            && let Some(id) = world.spawn_building(def, owner, Tile { x, y })
+            && key == "hall"
+        {
+            hall = Some(id);
+        }
+    }
+    let mut settler_ids = Vec::new();
+    let mut settler_spawns = Vec::new();
+    if let Some(def) = world.data.unit_key("settler") {
+        for (x, y) in SETTLER_TILES {
+            let pos = Pos::tile_center(Tile { x, y });
+            if let Some(id) = world.spawn_unit(def, owner, pos) {
+                settler_ids.push(id);
+                settler_spawns.push(pos);
+            }
+        }
+    }
+    let session = LocalSession::new(Game::from_world(world), owner);
+    TechSetup {
         session,
         settler_ids,
         settler_spawns,

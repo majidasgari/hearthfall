@@ -319,6 +319,7 @@ id = "gunner"
 name = "Gunner"
 era = 4
 from = "archery_yard"
+requires_tech = "black_powder"
 cost = { food = 45, gold = 50 }
 train_s = 34
 hp = 38
@@ -638,6 +639,7 @@ id = "bombard"
 name = "Bombard"
 era = 4
 from = "engine_works"
+requires_tech = "black_powder"
 cost = { timber = 210, gold = 220 }
 train_s = 56
 hp = 80

@@ -1,5 +1,5 @@
 ## Current task
-7.1, 7.2, 7.3, 7.4
+8.1, 8.2, 8.3
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -30,6 +30,13 @@
 - 7.2 — construction sites with builder-speed accumulation, completion auto-gather/idle and repair — hermes
 - 7.3 — training queues (cap 5), cancel refunds, spawn points and rally points — hermes
 - 7.4 — population used/cap, training pop reservation and HUD population — hermes
+- 8.1 — tech definitions, validation, research system and stat effects — hermes
+- 8.2 — era advancement (era_2/3/4 requirements, player.era) — hermes
+- 8.3 — command panel tech/stance actions, tooltips and --demo tech — hermes
+- 8.1–8.3 — phase 09 review fixes: no duplicate concurrent research or skipped era — hermes
+- 8.1–8.3 — phase 09 review fixes (round 2): restored era-I palette order and cost_label regression tests — hermes
+- 8.1–8.3 — phase 09 review fixes (round 3): arrow_slits ArrowRangeTiles effect and effect-summary tooltip — hermes
+- 8.1–8.3 — phase 09 review fixes (round 4): verified arrow_slits effect, flag-only list and tooltip; added producer and flag_text regression guards — hermes
 
 ## Blocked
 
@@ -57,3 +64,6 @@ cargo test -p hf_sim --test construct
 cargo test -p hf_sim --test production
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo build --frames 900 --fixed-dt 50 --screenshot docs/screenshots/phase08.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo build
+cargo test -p hf_sim --test research
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo tech --frames 700 --fixed-dt 50 --screenshot docs/screenshots/phase09.png
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo tech

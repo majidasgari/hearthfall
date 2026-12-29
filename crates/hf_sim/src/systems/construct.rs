@@ -6,7 +6,7 @@
 //! cost per hit point.
 
 use hf_core::{EntityId, PlayerId, Pos, Resource};
-use hf_data::{BuildingDef, Cost};
+use hf_data::{BuildingDef, Cost, Stat};
 
 use crate::apply_build::gather_state_for;
 use crate::entity::{Order, Route};
@@ -105,14 +105,36 @@ fn construct_site(world: &mut World, site: EntityId, events: &mut Vec<SimEvent>)
         return;
     };
     let owner = entity.owner;
-    let max_hp = def.hp;
+    let max_hp = world.building_hp_max(owner, def);
     let dropoff = def.dropoff.clone();
     let builders = working_builders(world, site, owner, &area);
     let count = builders.len();
     if count == 0 {
         return;
     }
-    let extra = u64::try_from(count - 1).unwrap_or(u64::MAX);
+    let mut speed = 0u64;
+    for (index, &builder) in builders.iter().enumerate() {
+        let permille = {
+            let Some(unit_def) = world
+                .entities
+                .get(builder)
+                .and_then(|entity| world.data.unit(entity.def))
+            else {
+                continue;
+            };
+            world.unit_stat(owner, unit_def, Stat::BuildPermille)
+        };
+        let base = if index == 0 {
+            BUILDER_SPEED
+        } else {
+            EXTRA_BUILDER_SPEED
+        };
+        let scale = u64::try_from(permille.max(0)).unwrap_or(0);
+        speed = speed.saturating_add(base.saturating_mul(scale) / 1000);
+    }
+    if speed == 0 {
+        return;
+    }
     let completed = {
         let Some(state) = world
             .entities
@@ -121,9 +143,7 @@ fn construct_site(world: &mut World, site: EntityId, events: &mut Vec<SimEvent>)
         else {
             return;
         };
-        let acc = u64::from(state.build_acc)
-            .saturating_add(BUILDER_SPEED)
-            .saturating_add(EXTRA_BUILDER_SPEED.saturating_mul(extra));
+        let acc = u64::from(state.build_acc).saturating_add(speed);
         let progress = u32::try_from(acc / ACC_SCALE).unwrap_or(u32::MAX);
         state.build_acc = (acc % ACC_SCALE) as u16;
         state.build_ticks_left = state.build_ticks_left.saturating_sub(progress);
@@ -353,5 +373,10 @@ fn repair_target(world: &World, site: EntityId) -> Option<(i32, i32, WorkArea, C
     entity.building.as_ref()?;
     let def = world.data.building(entity.def)?;
     let area = WorkArea::around(def, entity.pos)?;
-    Some((def.hp, entity.hp, area, def.cost))
+    Some((
+        world.building_hp_max(entity.owner, def),
+        entity.hp,
+        area,
+        def.cost,
+    ))
 }

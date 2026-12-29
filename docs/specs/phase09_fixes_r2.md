@@ -1,0 +1,9 @@
+# Phase 09 review fixes (round 2)
+
+**Before anything else read `AGENTS.md`, `docs/RULES.md`, `PROGRESS.md`, `docs/DECISIONS.md` and the phase spec `docs/specs/phase09_m8_eras_tech.md`.**
+
+The independent opencode review of this phase returned CHANGES REQUIRED. Fix exactly these blocking findings, in this order, without loosening any test or changing pinned contract numbers. No git commit/push. `./check.sh` must be green at the end; paste its tail and the tests you added in your report.
+
+## Blocking findings from the review
+
+- `crates/hf_client/src/ui/command_panel_actions_tests.rs:72-82` — the phase-08 palette test was deleted during the rewrite and its replacement is tautological: it computes the expected palette with the same expression as the implementation (`data.buildings().filter(|b| b.era == 1).take(11)`), so it cannot detect a changed palette order or membership. The HEAD test `era_one_buildings_hotkeys_and_cost_labels_match_the_data` in `ui/command_panel.rs` asserted the exact pinned order `"hall,cottage,granary,sawpit,quarry_post,field,harbor,barracks,outpost,palisade,timber_gate"` and `cost_label` edge cases (`Cost::default() == ""`, `160 timber`, `300 timber 120 stone`, `50 food 5 gold 4 stone`); none of those assertions exist anywhere in the working tree (grep for `cost_label` finds only its definition and one call at `command_panel_actions.rs:246,261`). This violates `docs/RULES.md:32` ("Never delete, ignore, `#[ignore]`, or weaken a test to make it pass") and the phase spec's "keep its builders palette" clause is now unguarded. Fix: in `command_panel_actions_tests.rs`, restore an exact assertion on the 11 `Build` actions' keys in order, and add `cost_label` cases for empty/timber-only/mixed costs (e.g. assert `cost_label(&Cost::default()) == ""`, `cost_label(&Cost { timber: 160_000, .. }) == "160 timber"`, `cost_label(&Cost { food: 50_000, gold: 5_000, stone: 4_000, .. }) == "50 food 5 gold 4 stone"`).

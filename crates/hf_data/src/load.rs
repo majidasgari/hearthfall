@@ -1,27 +1,30 @@
-//! Loading and assembling the unit, building and resource-node tables.
+//! Loading and assembling the unit, building, node and technology tables.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use hf_core::{DefId, RES_SCALE, Resource, TICK_MS, TICKS_PER_SECOND};
+use hf_core::{DefId, RES_SCALE, TICK_MS, TICKS_PER_SECOND};
 use serde::{Deserialize, Serialize};
 
-use crate::defs_building::{BuildingDef, BuildingsFile, RawBuilding};
+use crate::defs_building::{BuildingDef, BuildingsFile, RawBuilding, convert_building};
 use crate::defs_node::{NodeDef, RawNode, ResourcesFile, convert_node};
+use crate::defs_tech::{RawTech, TechDef, TechsFile, convert_tech};
 use crate::defs_unit::{Bonus, Cost, RawCost, RawUnit, UnitDef, UnitsFile};
 use crate::error::LoadError;
 use crate::validate;
 
-const UNITS_FILE: &str = "units.toml";
-const BUILDINGS_FILE: &str = "buildings.toml";
+pub(crate) const UNITS_FILE: &str = "units.toml";
+pub(crate) const BUILDINGS_FILE: &str = "buildings.toml";
 pub(crate) const RESOURCES_FILE: &str = "resources.toml";
+pub(crate) const TECHS_FILE: &str = "techs.toml";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Def {
     Unit(UnitDef),
     Building(BuildingDef),
     Node(NodeDef),
+    Tech(TechDef),
 }
 
 /// All loaded definitions, addressed by [`DefId`].
@@ -31,6 +34,7 @@ pub struct GameData {
     pub unit_ids: BTreeMap<String, DefId>,
     pub building_ids: BTreeMap<String, DefId>,
     pub node_ids: BTreeMap<String, DefId>,
+    pub tech_ids: BTreeMap<String, DefId>,
 }
 
 impl GameData {
@@ -41,13 +45,13 @@ impl GameData {
     pub fn unit(&self, id: DefId) -> Option<&UnitDef> {
         match self.def(id)? {
             Def::Unit(unit) => Some(unit),
-            Def::Building(_) | Def::Node(_) => None,
+            Def::Building(_) | Def::Node(_) | Def::Tech(_) => None,
         }
     }
 
     pub fn building(&self, id: DefId) -> Option<&BuildingDef> {
         match self.def(id)? {
-            Def::Unit(_) | Def::Node(_) => None,
+            Def::Unit(_) | Def::Node(_) | Def::Tech(_) => None,
             Def::Building(building) => Some(building),
         }
     }
@@ -63,13 +67,13 @@ impl GameData {
     pub fn units(&self) -> impl Iterator<Item = &UnitDef> {
         self.defs.iter().filter_map(|def| match def {
             Def::Unit(unit) => Some(unit),
-            Def::Building(_) | Def::Node(_) => None,
+            Def::Building(_) | Def::Node(_) | Def::Tech(_) => None,
         })
     }
 
     pub fn buildings(&self) -> impl Iterator<Item = &BuildingDef> {
         self.defs.iter().filter_map(|def| match def {
-            Def::Unit(_) | Def::Node(_) => None,
+            Def::Unit(_) | Def::Node(_) | Def::Tech(_) => None,
             Def::Building(building) => Some(building),
         })
     }
@@ -89,6 +93,7 @@ pub fn load_default() -> Result<GameData, LoadError> {
         include_str!("../../../assets/data/units.toml"),
         include_str!("../../../assets/data/buildings.toml"),
         include_str!("../../../assets/data/resources.toml"),
+        include_str!("../../../assets/data/techs.toml"),
     )
 }
 
@@ -96,7 +101,8 @@ pub fn load_from_dir(dir: &Path) -> Result<GameData, LoadError> {
     let units = read_toml(dir, UNITS_FILE)?;
     let buildings = read_toml(dir, BUILDINGS_FILE)?;
     let resources = read_toml(dir, RESOURCES_FILE)?;
-    load_from_str(&units, &buildings, &resources)
+    let techs = read_toml(dir, TECHS_FILE)?;
+    load_from_str(&units, &buildings, &resources, &techs)
 }
 
 fn read_toml(dir: &Path, file: &str) -> Result<String, LoadError> {
@@ -109,10 +115,12 @@ pub fn load_from_str(
     units_toml: &str,
     buildings_toml: &str,
     resources_toml: &str,
+    techs_toml: &str,
 ) -> Result<GameData, LoadError> {
     let mut units: UnitsFile = parse_toml(units_toml, UNITS_FILE)?;
-    let buildings: BuildingsFile = parse_toml(buildings_toml, BUILDINGS_FILE)?;
+    let mut buildings: BuildingsFile = parse_toml(buildings_toml, BUILDINGS_FILE)?;
     let resources: ResourcesFile = parse_toml(resources_toml, RESOURCES_FILE)?;
+    let techs: TechsFile = parse_toml(techs_toml, TECHS_FILE)?;
     for unit in &mut units.unit {
         if unit.from.as_deref() == Some("") {
             unit.from = None;
@@ -120,9 +128,22 @@ pub fn load_from_str(
         if unit.upgrades_to.as_deref() == Some("") {
             unit.upgrades_to = None;
         }
+        if unit.requires_tech.as_deref() == Some("") {
+            unit.requires_tech = None;
+        }
+    }
+    for building in &mut buildings.building {
+        if building.requires_tech.as_deref() == Some("") {
+            building.requires_tech = None;
+        }
     }
 
-    let report = validate::validate(&units.unit, &buildings.building, &resources.node);
+    let report = validate::validate(
+        &units.unit,
+        &buildings.building,
+        &resources.node,
+        &techs.tech,
+    );
     if !report.is_empty() {
         let file = report.file_label();
         let messages = report.messages();
@@ -131,7 +152,7 @@ pub fn load_from_str(
             messages,
         });
     }
-    assemble(units.unit, buildings.building, resources.node)
+    assemble(units.unit, buildings.building, resources.node, techs.tech)
 }
 
 fn parse_toml<'de, T: Deserialize<'de>>(text: &'de str, file: &str) -> Result<T, LoadError> {
@@ -142,13 +163,16 @@ fn assemble(
     units: Vec<RawUnit>,
     buildings: Vec<RawBuilding>,
     nodes: Vec<RawNode>,
+    techs: Vec<RawTech>,
 ) -> Result<GameData, LoadError> {
     let unit_count = units.len();
     let building_count = buildings.len();
     let node_offset = unit_count + building_count;
+    let tech_offset = node_offset + nodes.len();
     let mut unit_ids = BTreeMap::new();
     let mut building_ids = BTreeMap::new();
     let mut node_ids = BTreeMap::new();
+    let mut tech_ids = BTreeMap::new();
     for (index, unit) in units.iter().enumerate() {
         unit_ids.insert(unit.id.clone(), def_id(index, UNITS_FILE)?);
     }
@@ -164,10 +188,19 @@ fn assemble(
             def_id(node_offset + index, RESOURCES_FILE)?,
         );
     }
+    for (index, tech) in techs.iter().enumerate() {
+        tech_ids.insert(tech.id.clone(), def_id(tech_offset + index, TECHS_FILE)?);
+    }
 
-    let mut defs = Vec::with_capacity(units.len() + buildings.len() + nodes.len());
+    let mut defs = Vec::with_capacity(units.len() + buildings.len() + nodes.len() + techs.len());
     for (index, unit) in units.into_iter().enumerate() {
-        let def = convert_unit(unit, def_id(index, UNITS_FILE)?, &unit_ids, &building_ids)?;
+        let def = convert_unit(
+            unit,
+            def_id(index, UNITS_FILE)?,
+            &unit_ids,
+            &building_ids,
+            &tech_ids,
+        )?;
         defs.push(Def::Unit(def));
     }
     for (index, building) in buildings.into_iter().enumerate() {
@@ -176,6 +209,7 @@ fn assemble(
             def_id(unit_count + index, BUILDINGS_FILE)?,
             &unit_ids,
             &building_ids,
+            &tech_ids,
         )?;
         defs.push(Def::Building(def));
     }
@@ -183,11 +217,21 @@ fn assemble(
         let def = convert_node(node, def_id(node_offset + index, RESOURCES_FILE)?)?;
         defs.push(Def::Node(def));
     }
+    for (index, tech) in techs.into_iter().enumerate() {
+        let def = convert_tech(
+            tech,
+            def_id(tech_offset + index, TECHS_FILE)?,
+            &building_ids,
+            &tech_ids,
+        )?;
+        defs.push(Def::Tech(def));
+    }
     Ok(GameData {
         defs,
         unit_ids,
         building_ids,
         node_ids,
+        tech_ids,
     })
 }
 
@@ -202,6 +246,7 @@ fn convert_unit(
     def_id: DefId,
     unit_ids: &BTreeMap<String, DefId>,
     building_ids: &BTreeMap<String, DefId>,
+    tech_ids: &BTreeMap<String, DefId>,
 ) -> Result<UnitDef, LoadError> {
     let id = raw.id.as_str();
     let cost = scaled_cost(&raw.cost, "unit", id, UNITS_FILE)?;
@@ -225,6 +270,17 @@ fn convert_unit(
         None => None,
     };
     let reload_ticks = to_reload_ticks(raw.reload_ms, "unit", id, UNITS_FILE)?;
+    let requires_tech = match raw.requires_tech.as_deref() {
+        Some(key) if !key.is_empty() => Some(resolve(
+            tech_ids,
+            key,
+            "requires_tech",
+            "unit",
+            id,
+            UNITS_FILE,
+        )?),
+        _ => None,
+    };
     Ok(UnitDef {
         def_id,
         key: raw.id,
@@ -256,65 +312,16 @@ fn convert_unit(
         sight: raw.sight,
         accuracy_permille: raw.accuracy,
         carry: raw.carry,
+        requires_tech,
     })
 }
 
-fn convert_building(
-    raw: RawBuilding,
-    def_id: DefId,
-    unit_ids: &BTreeMap<String, DefId>,
-    building_ids: &BTreeMap<String, DefId>,
-) -> Result<BuildingDef, LoadError> {
-    let id = raw.id.as_str();
-    let cost = scaled_cost(&raw.cost, "building", id, BUILDINGS_FILE)?;
-    let build_ticks = secs_to_ticks(raw.build_s, "build_s", "building", id, BUILDINGS_FILE)?;
-    let reload_ticks = to_reload_ticks(raw.reload_ms, "building", id, BUILDINGS_FILE)?;
-    let trains = raw
-        .trains
-        .iter()
-        .map(|key| resolve(unit_ids, key, "trains", "building", id, BUILDINGS_FILE))
-        .collect::<Result<Vec<_>, _>>()?;
-    let dropoff = raw
-        .dropoff
-        .iter()
-        .map(|key| {
-            Resource::from_key(key).ok_or_else(|| {
-                load_error!(
-                    BUILDINGS_FILE,
-                    "building \"{id}\": dropoff unknown resource \"{key}\""
-                )
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let needs = raw
-        .needs
-        .iter()
-        .map(|key| resolve(building_ids, key, "needs", "building", id, BUILDINGS_FILE))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(BuildingDef {
-        def_id,
-        key: raw.id,
-        name: raw.name,
-        era: raw.era as u8,
-        cost,
-        build_ticks,
-        hp: raw.hp,
-        w: raw.w as u8,
-        h: raw.h as u8,
-        trains,
-        dropoff,
-        pop: raw.pop,
-        garrison: raw.garrison,
-        attack: raw.attack,
-        range: raw.range as u8,
-        reload_ticks,
-        sight: raw.sight,
-        needs,
-        special: raw.special,
-    })
-}
-
-fn scaled_cost(raw: &RawCost, owner: &str, id: &str, file: &str) -> Result<Cost, LoadError> {
+pub(crate) fn scaled_cost(
+    raw: &RawCost,
+    owner: &str,
+    id: &str,
+    file: &str,
+) -> Result<Cost, LoadError> {
     Ok(Cost {
         food: scale_cost(raw.food, "cost.food", owner, id, file)?,
         timber: scale_cost(raw.timber, "cost.timber", owner, id, file)?,
@@ -335,7 +342,7 @@ fn scale_cost(
         .ok_or_else(|| load_error!(file, "{owner} \"{id}\": {field} {value} is too large"))
 }
 
-fn secs_to_ticks(
+pub(crate) fn secs_to_ticks(
     value: i64,
     field: &str,
     owner: &str,
@@ -348,12 +355,17 @@ fn secs_to_ticks(
     ticks.ok_or_else(|| load_error!(file, "{owner} \"{id}\": {field} {value} is too large"))
 }
 
-fn to_reload_ticks(value: i64, owner: &str, id: &str, file: &str) -> Result<u32, LoadError> {
+pub(crate) fn to_reload_ticks(
+    value: i64,
+    owner: &str,
+    id: &str,
+    file: &str,
+) -> Result<u32, LoadError> {
     u32::try_from(value / i64::from(TICK_MS))
         .map_err(|_| load_error!(file, "{owner} \"{id}\": reload_ms {value} is too large"))
 }
 
-fn resolve(
+pub(crate) fn resolve(
     map: &BTreeMap<String, DefId>,
     key: &str,
     field: &str,

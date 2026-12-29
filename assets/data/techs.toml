@@ -1,0 +1,525 @@
+# Hearthfall technology definitions (SPEC 5.6, phase 09).
+#
+# cost is in whole resource units (loaded as thousandths); research_s is whole
+# seconds (loaded as ticks at 20 per second). Effects apply in the order the
+# technologies were researched. Tags on unit stats are unit keys or unit tags
+# (empty = every unit); tags on gather_permille are resource node keys.
+
+# --- Economy ---
+
+[[tech]]
+id = "shoulder_packs"
+name = "Shoulder Packs"
+era = 1
+building = "hall"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "carry", op = "add", value = 5, tags = ["settler"] }]
+
+[[tech]]
+id = "pull_carts"
+name = "Pull Carts"
+era = 1
+building = "hall"
+cost = { food = 150, timber = 50 }
+research_s = 40
+requires = []
+kind = "normal"
+effects = [
+  { stat = "speed_permille", op = "mul_permille", value = 1100, tags = ["settler"] },
+  { stat = "carry", op = "add", value = 5, tags = ["settler"] },
+]
+
+[[tech]]
+id = "thick_cloaks"
+name = "Thick Cloaks"
+era = 1
+building = "hall"
+cost = { food = 150, gold = 50 }
+research_s = 40
+requires = []
+kind = "normal"
+effects = [
+  { stat = "hp", op = "add", value = 10, tags = ["settler"] },
+  { stat = "armor_melee", op = "add", value = 1, tags = ["settler"] },
+]
+
+[[tech]]
+id = "honed_axes"
+name = "Honed Axes"
+era = 1
+building = "sawpit"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1150, tags = ["tree"] }]
+
+[[tech]]
+id = "felling_wedges"
+name = "Felling Wedges"
+era = 1
+building = "sawpit"
+cost = { food = 150, timber = 50 }
+research_s = 40
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1200, tags = ["tree"] }]
+
+[[tech]]
+id = "water_sawmill"
+name = "Water Sawmill"
+era = 1
+building = "sawpit"
+cost = { food = 200, timber = 100 }
+research_s = 50
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1100, tags = ["tree"] }]
+
+[[tech]]
+id = "iron_picks"
+name = "Iron Picks"
+era = 1
+building = "quarry_post"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1150, tags = ["gold"] }]
+
+[[tech]]
+id = "deep_shafts"
+name = "Deep Shafts"
+era = 1
+building = "quarry_post"
+cost = { food = 150, timber = 50 }
+research_s = 40
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1200, tags = ["gold"] }]
+
+[[tech]]
+id = "wedge_splitting"
+name = "Wedge Splitting"
+era = 1
+building = "quarry_post"
+cost = { food = 100, timber = 50 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1150, tags = ["stone"] }]
+
+[[tech]]
+id = "lift_cranes"
+name = "Lift Cranes"
+era = 1
+building = "quarry_post"
+cost = { food = 150, timber = 100 }
+research_s = 40
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1200, tags = ["stone"] }]
+
+[[tech]]
+id = "ox_yoke"
+name = "Ox Yoke"
+era = 1
+building = "granary"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1100, tags = ["field"] }]
+
+[[tech]]
+id = "iron_ploughshare"
+name = "Iron Ploughshare"
+era = 1
+building = "granary"
+cost = { food = 150, gold = 50 }
+research_s = 40
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1150, tags = ["field"] }]
+
+[[tech]]
+id = "three_field_cycle"
+name = "Three-Field Cycle"
+era = 1
+building = "granary"
+cost = { food = 200, gold = 100 }
+research_s = 50
+requires = []
+kind = "normal"
+effects = [{ stat = "gather_permille", op = "mul_permille", value = 1200, tags = ["field"] }]
+
+# --- Forge: melee attack (all units) ---
+
+[[tech]]
+id = "melee_attack_1"
+name = "Sharpened Blades I"
+era = 2
+building = "forge"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 1 }]
+
+[[tech]]
+id = "melee_attack_2"
+name = "Sharpened Blades II"
+era = 3
+building = "forge"
+cost = { food = 150, gold = 100 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 1 }]
+
+[[tech]]
+id = "melee_attack_3"
+name = "Sharpened Blades III"
+era = 4
+building = "forge"
+cost = { food = 250, gold = 200 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 2 }]
+
+# --- Forge: infantry armor ---
+
+[[tech]]
+id = "infantry_armor_1"
+name = "Gambeson I"
+era = 2
+building = "forge"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_melee", op = "add", value = 1, tags = ["infantry"] }]
+
+[[tech]]
+id = "infantry_armor_2"
+name = "Gambeson II"
+era = 3
+building = "forge"
+cost = { food = 150, gold = 100 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_melee", op = "add", value = 1, tags = ["infantry"] }]
+
+[[tech]]
+id = "infantry_armor_3"
+name = "Gambeson III"
+era = 4
+building = "forge"
+cost = { food = 250, gold = 200 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_melee", op = "add", value = 1, tags = ["infantry"] }]
+
+# --- Forge: cavalry armor ---
+
+[[tech]]
+id = "cavalry_armor_1"
+name = "Barding I"
+era = 2
+building = "forge"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_melee", op = "add", value = 1, tags = ["cavalry"] }]
+
+[[tech]]
+id = "cavalry_armor_2"
+name = "Barding II"
+era = 3
+building = "forge"
+cost = { food = 150, gold = 100 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_melee", op = "add", value = 1, tags = ["cavalry"] }]
+
+[[tech]]
+id = "cavalry_armor_3"
+name = "Barding III"
+era = 4
+building = "forge"
+cost = { food = 250, gold = 200 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_melee", op = "add", value = 1, tags = ["cavalry"] }]
+
+# --- Forge: arrow damage and range ---
+
+[[tech]]
+id = "arrow_damage_1"
+name = "Fletched Arrows I"
+era = 2
+building = "forge"
+cost = { food = 100, timber = 50 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 1, tags = ["archer"] }]
+
+[[tech]]
+id = "arrow_damage_2"
+name = "Fletched Arrows II"
+era = 3
+building = "forge"
+cost = { food = 150, timber = 50, gold = 100 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [
+  { stat = "attack", op = "add", value = 1, tags = ["archer"] },
+  { stat = "range_tiles", op = "add", value = 1, tags = ["archer"] },
+]
+
+[[tech]]
+id = "arrow_damage_3"
+name = "Fletched Arrows III"
+era = 4
+building = "forge"
+cost = { food = 250, gold = 200 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 2, tags = ["archer"] }]
+
+# --- Forge: archer armor ---
+
+[[tech]]
+id = "archer_armor_1"
+name = "Archer Padding I"
+era = 2
+building = "forge"
+cost = { food = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_pierce", op = "add", value = 1, tags = ["archer"] }]
+
+[[tech]]
+id = "archer_armor_2"
+name = "Archer Padding II"
+era = 3
+building = "forge"
+cost = { food = 150, gold = 100 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_pierce", op = "add", value = 1, tags = ["archer"] }]
+
+[[tech]]
+id = "archer_armor_3"
+name = "Archer Padding III"
+era = 4
+building = "forge"
+cost = { food = 250, gold = 200 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_pierce", op = "add", value = 1, tags = ["archer"] }]
+
+# --- Academy ---
+
+[[tech]]
+id = "trajectory"
+name = "Trajectory"
+era = 3
+building = "academy"
+cost = { food = 200, gold = 100 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = []
+
+[[tech]]
+id = "siegecraft"
+name = "Siegecraft"
+era = 3
+building = "academy"
+cost = { food = 200, gold = 100 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 1, tags = ["siege"] }]
+
+[[tech]]
+id = "masonry"
+name = "Masonry"
+era = 3
+building = "academy"
+cost = { food = 150, timber = 150 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "building_hp_permille", op = "mul_permille", value = 1200 }]
+
+[[tech]]
+id = "black_powder"
+name = "Black Powder"
+era = 3
+building = "academy"
+cost = { food = 300, gold = 250 }
+research_s = 70
+requires = []
+kind = "normal"
+effects = []
+
+[[tech]]
+id = "arrow_slits"
+name = "Arrow Slits"
+era = 3
+building = "academy"
+cost = { food = 150, gold = 50 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "arrow_range_tiles", op = "add", value = 1, tags = ["building"] }]
+
+[[tech]]
+id = "field_surgery"
+name = "Field Surgery"
+era = 3
+building = "academy"
+cost = { food = 200, gold = 100 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = []
+
+[[tech]]
+id = "cartography"
+name = "Cartography"
+era = 3
+building = "academy"
+cost = { food = 100, gold = 50 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = []
+
+[[tech]]
+id = "tower_bombards"
+name = "Tower Bombards"
+era = 3
+building = "academy"
+cost = { food = 250, gold = 150 }
+research_s = 70
+requires = []
+kind = "normal"
+effects = []
+
+# --- Abbey ---
+
+[[tech]]
+id = "fervent_preaching"
+name = "Fervent Preaching"
+era = 3
+building = "abbey"
+cost = { gold = 150 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "conversion_permille", op = "mul_permille", value = 800 }]
+
+[[tech]]
+id = "long_faith"
+name = "Long Faith"
+era = 3
+building = "abbey"
+cost = { gold = 150 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "faith_recharge_permille", op = "mul_permille", value = 700 }]
+
+[[tech]]
+id = "siege_conversion"
+name = "Siege Conversion"
+era = 3
+building = "abbey"
+cost = { gold = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = []
+
+[[tech]]
+id = "building_conversion"
+name = "Building Conversion"
+era = 3
+building = "abbey"
+cost = { gold = 200 }
+research_s = 60
+requires = []
+kind = "normal"
+effects = []
+
+[[tech]]
+id = "steadfast_heart"
+name = "Steadfast Heart"
+era = 3
+building = "abbey"
+cost = { gold = 100 }
+research_s = 30
+requires = []
+kind = "normal"
+effects = []
+
+# --- Era advancement (kind = "era" advances the player one era) ---
+
+[[tech]]
+id = "era_2"
+name = "Advance to Freehold"
+era = 1
+building = "hall"
+cost = { food = 450 }
+research_s = 100
+requires = []
+kind = "era"
+effects = []
+requires_any = ["granary", "sawpit", "quarry_post", "barracks", "harbor"]
+requires_any_n = 2
+
+[[tech]]
+id = "era_3"
+name = "Advance to Stronghold"
+era = 2
+building = "hall"
+cost = { food = 700, gold = 300 }
+research_s = 135
+requires = []
+kind = "era"
+effects = []
+requires_any = ["archery_yard", "stables", "forge", "market"]
+requires_any_n = 2
+
+[[tech]]
+id = "era_4"
+name = "Advance to Dominion"
+era = 3
+building = "hall"
+cost = { food = 1000, gold = 750 }
+research_s = 165
+requires = []
+kind = "era"
+effects = []
+requires_any = ["engine_works", "abbey", "academy"]
+requires_any_n = 2
+requires_any_alt = ["keep"]
+requires_any_alt_n = 1

@@ -217,3 +217,113 @@
   line is `demo build: buildings 3 complete 2 units 6 pop 6/5 queue 0`. This is intended closed-contract
   behavior (7.4 blocks 7.3's training), not a bug; the queue and rally mechanics are covered headless by
   `hf_sim/tests/production.rs`.
+- 2026-12-29 — tasks 8.1–8.3 — tech data is the fourth data file `assets/data/techs.toml`:
+  `load_from_str(units, buildings, resources, techs)`, and `load_from_dir`/`load_default` read it.
+  `GameData` gains `tech_ids`, `Def::Tech` and `tech_key/tech/techs/tech_count`; DefId order stays
+  units, buildings, nodes, then techs (tech ids 74..117) so earlier ids are unchanged. The closed
+  `TechDef` is extended with `requires_any`, `requires_any_n`, `requires_any_alt`, `requires_any_alt_n`
+  for era requirements (era_4 = 2 of {engine_works, abbey, academy} OR 1 keep). `UnitDef`/`BuildingDef`
+  gain `requires_tech: Option<DefId>` from raw `requires_tech = "<tech id>"`; gunner and bombard
+  require black_powder and bombard_tower requires tower_bombards. Build/Train reject without the tech
+  and the command panel hides those Train buttons. Tech ids collide with unit/building ids (node ids
+  keep their existing separate namespace). Validator rules: stat/op vocabulary, era 1..=4, building is
+  a BuildingDef, requires are techs, era kind has no effects, requires_any/alt name buildings with
+  duplicate-free lists and n <= len, and effect tags: gather_permille tags are node ids, all other stat
+  tags are unit tags or unit ids. The contract's `"settler"` effect tag therefore matches the unit key;
+  lookup matches a unit when a tag equals its key or any of its `tags`.
+- 2026-12-29 — tasks 8.1–8.3 — tech content: 44 techs; all 13 economy techs are era 1 and no
+  non-era tech has `requires`. Forge is 5 lines × eras 2/3/4, costs F100 / F150+G100 / F250+G200 and
+  30/45/60 s; names are Sharpened Blades I–III, Gambeson I–III, Barding I–III, Fletched Arrows I–III,
+  Archer Padding I–III. Economy costs/times: shoulder_packs F100 30 s; pull_carts F150 T50 40 s;
+  thick_cloaks F150 G50 40 s; honed_axes F100 30 s; felling_wedges F150 T50 40 s; water_sawmill
+  F200 T100 50 s; iron_picks F100 30 s; deep_shafts F150 T50 40 s; wedge_splitting F100 T50 30 s;
+  lift_cranes F150 T100 40 s; ox_yoke F100 30 s; iron_ploughshare F150 G50 40 s; three_field_cycle
+  F200 G100 50 s. Academy (era 3): trajectory F200 G100 60 s; siegecraft F200 G100 60 s; masonry
+  F150 T150 45 s; black_powder F300 G250 70 s; arrow_slits F150 G50 45 s; field_surgery F200 G100
+  60 s; cartography F100 G50 30 s; tower_bombards F250 G150 70 s. Abbey (era 3): fervent_preaching
+  G150 45 s; long_faith G150 45 s; siege_conversion G100 30 s; building_conversion G200 60 s;
+  steadfast_heart G100 30 s. Era techs use the SPEC costs/times (era_2 F450 100 s; era_3 F700 G300
+  135 s; era_4 F1000 G750 165 s). Effect encoding: pull_carts speed_permille is `mul_permille 1100`
+  (900→990; the spec's printed 110 would give 99 under stat*v/1000); gather bonuses are `mul_permille`
+  1150/1200/1100; masonry is building_hp_permille ×1200; conversion/faith are ×800/×700 (read as
+  duration/recharge permille, i.e. faster when lower). Flag-only techs (effects = []) are trajectory,
+  black_powder, field_surgery, cartography, tower_bombards, siege_conversion, building_conversion,
+  steadfast_heart; siegecraft is Attack +1 ["siege"]; masonry is the only building-hp effect.
+  Conversion/faith effects are data-only until M14.
+- 2026-12-29 — tasks 8.1–8.3 — simulation: Player.techs is stored sorted by DefId and effects are
+  applied in that order; the shipped data has no stat with both Add and Mul effects, so research order
+  is unobservable. unit_stat bases: remaining def stats as-is, ReloadPermille = reload_ticks*50,
+  SpeedPermille = def.speed, Carry = def.carry, SightTiles = def.sight, Gather/Build/BuildingHp/
+  Conversion/FaithRecharge/Train = 1000, ArrowRangeTiles = 0; Add saturates and MulPermille uses i64
+  then clamps to i32. gather_permille matches node-key tags; building_hp_max matches "building" or
+  empty tags. tech_available requires a valid player/tech, Normal era <= player.era and not owned or
+  Era at exactly tech.era (era techs are not stored in Player.techs), all `requires` owned, a complete
+  own building of tech.building, primary requires_any met over distinct complete owned building defs
+  (alt is an OR when both are configured), and affordable cost. Command::Research additionally
+  requires the named building to be own, complete, of tech.building, with an empty training queue and
+  no resident research; it deducts the full cost into new `BuildingState.research: Option<(DefId,u32)>`.
+  systems::research runs after production in World::step, decrements one tick per tick and on zero
+  clears research, either inserts the normal tech sorted or increments player.era (max 4) for era
+  techs, raises existing matching owned units' current hp by each Hp Add effect capped at the new max,
+  and emits ResearchDone in both cases. CancelQueue{slot:0} with an empty queue and active research
+  cancels the research and refunds its full cost; otherwise it cancels the queue item. Spawning uses
+  unit_stat Hp / building_hp_max; movement uses unit_stat SpeedPermille/20 with a minimum step of 1;
+  gather uses Carry*1000 and node.rate_per_tick*GatherPermille/1000 (min 1); construction scales each
+  builder's speed by BuildPermille; completion and repair cap at building_hp_max; train ticks scale by
+  TrainPermille at queue time; Build/Train enforce requires_tech.
+- 2026-12-29 — tasks 8.1–8.3 — client: command_panel returns Vec<PanelAction> for a single own
+  complete selected building (Train for units with from == building and satisfied requires_tech,
+  Research for building/era/not-researched with unavailable or busy buttons greyed, CancelQueue(0)
+  when a queue item or research is active) or for any own unit selection (4 stances + Stop; the
+  11-building Era-I palette only when a selected unit has the `build` special). Palette (11) + stances
+  (4) + Stop = 16 slots, so 3×5 slots hold 0..14 and slot 15 (hotkey H) sits on a fourth row; hotkeys
+  are Q..H. The parent selects an own building by clicking it when no unit is under the cursor and
+  passes it as `App.selected_building`. ui/tooltip.rs draws a dark box, 1 px border, 42-character word
+  wrap, 16 px white text, clamped on screen. Parent glue lives in app_tech.rs (demo script and
+  PanelAction→Command), app_build.rs (building click selection and panel pointer blocking), and
+  app_summary.rs (`demo tech: era <e> techs <n> food <f> research <key|none>`). `--demo tech` uses the
+  48×48 build map with hall, granary, sawpit, barracks, six settlers and 3000 of each resource; it
+  submits era_2 at turn 0, shoulder_packs at turn 250, and (only when era == 2) era_3 at turn 300, all
+  with the standard 2-turn input delay. At the acceptance 700 frames × 50 ms = 700 ticks = 175 turns
+  only the turn-0 command has executed, so the run ends with era_2 still in progress and prints
+  `demo tech: era 1 techs 0 food 2550 research era_2`; headless tests cover era-2 completion
+  (`demo tech: era 2 techs 0 food 2550 research none`). To keep the 400-line rule, apply tests moved
+  to `hf_sim/src/apply_tests.rs`, panel tests to ui/command_panel_tests.rs and
+  ui/command_panel_actions_tests.rs, and `convert_building`/`convert_tech` moved to defs_building.rs /
+  defs_tech.rs; `Kind`/`Report` live in validate_tech.rs.
+- 2026-12-29 — tasks 8.3 — `Command::SetStance` now updates `unit.stance` for every owned live unit
+  (unknown/stale/other-owner/non-unit ids ignored), so the panel's stance buttons have an effect
+  immediately instead of waiting for M19; the apply unit tests live in `hf_sim/src/apply_tests.rs`.
+- 2026-12-29 — tasks 8.2/8.3 (integration) — the HUD top bar now ends with the current era
+  (`Era I Founding` … `Era IV Dominion`), matching SPEC 9's HUD list and making era advances visible.
+  Action buttons use short names rather than single initials (units take the first three letters of
+  their name, stances `Agg`/`Def`/`Hol`/`NoA` + `Stop`, research takes the initials of its words or
+  `E2`/`E3`/`E4` for era advances) because the phase-09 contract says "name (short) in the centre";
+  the phase-08 building palette keeps its one-letter icon. Longer labels are drawn six pixels smaller
+  so they fit the 56 px button. The panel greys a Train button whose unit era is above the player's
+  era, and greys every Research button while a training queue is non-empty or a research is active
+  (the simulation rejects both cases), in addition to `tech_available`. `hf_sim/tests/stat_wiring.rs`
+  covers the system wiring that the research tests do not: BuildPermille (one and three builders with
+  the accumulator remainder), BuildingHpPermille at completion, TrainPermille queue ticks, the
+  black_powder and tower_bombards training/building gates, and SetStance ownership filtering.
+  Forge tiers are gated by era only (`requires` is empty for every shipped normal tech); the generic
+  `requires` validation and lookup remain for later data.
+- 2026-12-29 — tasks 8.1–8.3 (phase 09 review fixes) — `tech_available` now refuses a tech that is
+  already in progress at any owned building, and refuses an era tech while any owned building has an
+  active era-kind research. A completion whose `def.era` no longer matches `player.era` (only reachable
+  from state saved before this fix or hand-edited state) is dropped without advancing the era and
+  without emitting `ResearchDone`. Regression tests live in `hf_sim/tests/research_concurrency.rs`.
+- 2026-12-29 — tasks 8.1–8.3 (phase 09 review fixes round 3) — `arrow_slits` now carries the real
+  effect `ArrowRangeTiles +1` tagged `["building"]` (matching phase 13's "+1 range towers" and the
+  pinned `Stat`), instead of being flag-only. It is a data-only effect until M12 adds the tower range
+  consumer; `unit_stat` resolves it for a def tagged `building` and leaves untagged units unchanged.
+  The client tooltip now derives from the effect summary (`Arrow Range +1 (building)`), and
+  `flag_text` no longer names `arrow_slits`.
+- 2026-12-29 — tasks 8.1–8.3 (phase 09 review fixes round 4) — the round-4 finding repeats round 3's
+  stale review: `arrow_slits` already has `ArrowRangeTiles +1` `["building"]` in `techs.toml`, is absent
+  from the flag-only list above and from `flag_text`. Round 4 only added regression guards: `techs.rs`
+  asserts `arrow_slits` is the only `ArrowRangeTiles` producer, `mods_tests.rs` asserts a non-arrow_slits
+  tech grants none and that a mutated loaded effect value resolves through `unit_stat`, and the client
+  test asserts `flag_text("arrow_slits")` is `None` while flag-only techs still resolve. `field_surgery`,
+  `cartography` and `tower_bombards` remain legitimate flags: no matching `Stat` or unlock-gate stat
+  exists (their contracts are fixed healing, allied vision and the `bombard_tower` tech gate).

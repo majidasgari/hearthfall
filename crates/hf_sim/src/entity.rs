@@ -52,6 +52,8 @@ pub struct BuildingState {
     pub build_acc: u16,
     /// Queued units; the front item is the one currently training.
     pub queue: Vec<QueueItem>,
+    /// Active technology research: `(tech def, ticks left)`.
+    pub research: Option<(DefId, u32)>,
     /// Rally point (`SetRally`) applied to newly trained units.
     pub rally: Option<Target>,
 }
@@ -63,6 +65,7 @@ impl BuildingState {
             build_ticks_left: 0,
             build_acc: 0,
             queue: Vec::new(),
+            research: None,
             rally: None,
         }
     }

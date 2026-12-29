@@ -3,11 +3,13 @@
 
 pub mod apply;
 mod apply_build;
+mod apply_research;
 pub mod checksum;
 pub mod command;
 pub mod entity;
 pub mod event;
 pub mod map;
+pub mod mods;
 pub mod path;
 pub mod player;
 pub mod store;

@@ -63,7 +63,19 @@ pub fn draw_hud(world: &World, player: PlayerId, _sel: &Selection) {
         x = paint_text(&gatherers[resource].to_string(), x) + GROUP_GAP;
     }
     x = paint_text(&format!("Idle {idle}"), x) + GROUP_GAP;
-    paint_text(&format!("Pop {used}/{cap}"), x);
+    x = paint_text(&format!("Pop {used}/{cap}"), x) + GROUP_GAP;
+    let era = world.player(player).map_or(1, |p| p.era);
+    paint_text(era_label(era), x);
+}
+
+/// Roman numeral and name of an era (SPEC 5.1).
+pub fn era_label(era: u8) -> &'static str {
+    match era {
+        1 => "Era I Founding",
+        2 => "Era II Freehold",
+        3 => "Era III Stronghold",
+        _ => "Era IV Dominion",
+    }
 }
 
 /// Paints one white HUD text at `x` and returns the x coordinate just past it.
@@ -102,7 +114,7 @@ mod tests {
         Tile, World, apply_command,
     };
 
-    use super::{gatherer_counts, idle_unit_count};
+    use super::{era_label, gatherer_counts, idle_unit_count};
 
     /// Spawns a resource node by data key at tile `(x, y)`.
     fn spawn_node(world: &mut World, key: &str, x: u16, y: u16) -> EntityId {
@@ -249,5 +261,14 @@ mod tests {
 
         assert_eq!(gatherer_counts(&world, PlayerId(0)), [0; 4]);
         assert_eq!(idle_unit_count(&world, PlayerId(0)), 0);
+    }
+
+    #[test]
+    fn era_labels_cover_every_era_and_clamp() {
+        assert_eq!(era_label(1), "Era I Founding");
+        assert_eq!(era_label(2), "Era II Freehold");
+        assert_eq!(era_label(3), "Era III Stronghold");
+        assert_eq!(era_label(4), "Era IV Dominion");
+        assert_eq!(era_label(0), "Era IV Dominion");
     }
 }

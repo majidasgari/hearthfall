@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use hf_core::consts::PLAYER_MAX;
 use hf_core::{DefId, EntityId, Pcg32, PlayerId, Pos, Tile};
-use hf_data::{BuildingDef, GameData, load_default};
+use hf_data::{BuildingDef, GameData, Stat, load_default};
 use serde::{Deserialize, Serialize};
 
 use crate::apply;
@@ -73,7 +73,10 @@ impl World {
     ///
     /// Returns `None` unless `def` names a unit definition in `self.data`.
     pub fn spawn_unit(&mut self, def: DefId, owner: PlayerId, pos: Pos) -> Option<EntityId> {
-        let hp = self.data.unit(def)?.hp;
+        let hp = {
+            let unit = self.data.unit(def)?;
+            self.unit_stat(owner, unit, Stat::Hp)
+        };
         let id = self.entities.insert(def, owner, pos, hp);
         if let Some(entity) = self.entities.get_mut(id) {
             let mut unit = UnitState::idle();
@@ -127,15 +130,18 @@ impl World {
     /// footprint and the whole `w`×`h` footprint lies on the map. A `field`
     /// building also carries its 200-food field resource, owned by `owner`.
     pub fn spawn_building(&mut self, def: DefId, owner: PlayerId, tile: Tile) -> Option<EntityId> {
-        let (w, h, hp, is_field, field_node) = {
+        let (w, h, is_field, field_node) = {
             let building = self.data.building(def)?;
             (
                 building.w,
                 building.h,
-                building.hp,
                 building.key == "field",
                 self.data.node_key("field"),
             )
+        };
+        let hp = {
+            let building = self.data.building(def)?;
+            self.building_hp_max(owner, building)
         };
         if w == 0 || h == 0 {
             return None;
@@ -181,6 +187,7 @@ impl World {
         systems::herd::run(self, events);
         systems::construct::run(self, events);
         systems::production::run(self, events);
+        systems::research::run(self, events);
         self.tick = self.tick.wrapping_add(1);
     }
 
@@ -208,7 +215,7 @@ impl World {
             return 0;
         };
         if let Some(unit) = self.data.unit(entity.def) {
-            return unit.speed;
+            return self.unit_stat(entity.owner, unit, Stat::SpeedPermille);
         }
         match self.data.node(entity.def) {
             Some(node)
@@ -300,6 +307,7 @@ fn default_data() -> GameData {
                 unit_ids: BTreeMap::new(),
                 building_ids: BTreeMap::new(),
                 node_ids: BTreeMap::new(),
+                tech_ids: BTreeMap::new(),
             })
         })
         .clone()

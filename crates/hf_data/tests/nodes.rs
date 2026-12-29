@@ -4,6 +4,7 @@ use hf_data::{GameData, LoadError, NodeDef, data_hash, load_default, load_from_s
 const UNITS: &str = include_str!("../../../assets/data/units.toml");
 const BUILDINGS: &str = include_str!("../../../assets/data/buildings.toml");
 const RESOURCES: &str = include_str!("../../../assets/data/resources.toml");
+const TECHS: &str = include_str!("../../../assets/data/techs.toml");
 
 fn load() -> GameData {
     load_default().expect("default data must load")
@@ -18,7 +19,7 @@ fn node<'a>(data: &'a GameData, key: &str) -> &'a NodeDef {
 }
 
 fn fail(resources: &str) -> LoadError {
-    load_from_str(UNITS, BUILDINGS, resources).expect_err("expected a load error")
+    load_from_str(UNITS, BUILDINGS, resources, TECHS).expect_err("expected a load error")
 }
 
 fn changed(text: &str, from: &str, to: &str) -> String {
@@ -130,7 +131,7 @@ fn node_ids_in_other_tables_are_not_a_collision() {
 fn data_hash_changes_when_a_node_number_changes() {
     let first = load();
     let resources = changed(RESOURCES, "amount = 130", "amount = 131");
-    let data = load_from_str(UNITS, BUILDINGS, &resources).unwrap();
+    let data = load_from_str(UNITS, BUILDINGS, &resources, TECHS).unwrap();
     assert_ne!(data_hash(&first), data_hash(&data));
 }
 

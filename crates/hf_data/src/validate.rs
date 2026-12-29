@@ -4,35 +4,20 @@
 //! instead of stopping at the first error.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 
 use hf_core::{RES_SCALE, TICK_MS, TICKS_PER_SECOND};
 
 use crate::defs_building::RawBuilding;
 use crate::defs_node::RawNode;
+use crate::defs_tech::RawTech;
 use crate::defs_unit::{RawCost, RawUnit};
 
-const TAG_VOCABULARY: [&str; 11] = [
+pub(crate) use crate::validate_tech::{Kind, Report};
+
+pub(crate) const TAG_VOCABULARY: [&str; 11] = [
     "infantry", "archer", "cavalry", "siege", "ship", "cleric", "civilian", "spear", "mounted",
     "monarch", "building",
 ];
-
-#[derive(Clone, Copy)]
-pub(crate) enum Kind {
-    Unit,
-    Building,
-    Node,
-}
-
-impl Kind {
-    fn label(self) -> &'static str {
-        match self {
-            Kind::Unit => "unit",
-            Kind::Building => "building",
-            Kind::Node => "node",
-        }
-    }
-}
 
 macro_rules! unit_issue {
     ($report:expr, $id:expr, $($arg:tt)*) => {
@@ -46,57 +31,13 @@ macro_rules! building_issue {
     };
 }
 
-/// Validation messages grouped by the file that owns the offending entity.
-#[derive(Debug, Default)]
-pub(crate) struct Report {
-    pub unit_messages: Vec<String>,
-    pub building_messages: Vec<String>,
-    pub node_messages: Vec<String>,
-}
-
-impl Report {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.unit_messages.is_empty()
-            && self.building_messages.is_empty()
-            && self.node_messages.is_empty()
-    }
-
-    pub(crate) fn file_label(&self) -> &'static str {
-        match (
-            self.unit_messages.is_empty(),
-            self.building_messages.is_empty(),
-            self.node_messages.is_empty(),
-        ) {
-            (false, true, true) => "units.toml",
-            (true, false, true) => "buildings.toml",
-            (true, true, false) => "resources.toml",
-            (false, false, true) => "units.toml, buildings.toml",
-            (false, true, false) => "units.toml, resources.toml",
-            (true, false, false) => "buildings.toml, resources.toml",
-            (false, false, false) => "units.toml, buildings.toml, resources.toml",
-            (true, true, true) => "units.toml",
-        }
-    }
-
-    pub(crate) fn messages(self) -> Vec<String> {
-        let mut messages = self.unit_messages;
-        messages.extend(self.building_messages);
-        messages.extend(self.node_messages);
-        messages
-    }
-
-    pub(crate) fn push(&mut self, kind: Kind, id: &str, detail: impl fmt::Display) {
-        let messages = match kind {
-            Kind::Unit => &mut self.unit_messages,
-            Kind::Building => &mut self.building_messages,
-            Kind::Node => &mut self.node_messages,
-        };
-        messages.push(format!("{} \"{id}\": {detail}", kind.label()));
-    }
-}
-
 /// Validate raw tables. Keys are assumed to be normalized (`""` already `None`).
-pub(crate) fn validate(units: &[RawUnit], buildings: &[RawBuilding], nodes: &[RawNode]) -> Report {
+pub(crate) fn validate(
+    units: &[RawUnit],
+    buildings: &[RawBuilding],
+    nodes: &[RawNode],
+    techs: &[RawTech],
+) -> Report {
     let mut unit_map: BTreeMap<&str, usize> = BTreeMap::new();
     for (index, unit) in units.iter().enumerate() {
         unit_map.entry(unit.id.as_str()).or_insert(index);
@@ -105,11 +46,37 @@ pub(crate) fn validate(units: &[RawUnit], buildings: &[RawBuilding], nodes: &[Ra
     for (index, building) in buildings.iter().enumerate() {
         building_map.entry(building.id.as_str()).or_insert(index);
     }
+    let mut tech_map: BTreeMap<&str, usize> = BTreeMap::new();
+    for (index, tech) in techs.iter().enumerate() {
+        tech_map.entry(tech.id.as_str()).or_insert(index);
+    }
 
     let mut report = Report::default();
-    validate_units(units, buildings, &unit_map, &building_map, &mut report);
-    validate_buildings(units, buildings, &unit_map, &building_map, &mut report);
+    validate_units(
+        units,
+        buildings,
+        &unit_map,
+        &building_map,
+        &tech_map,
+        &mut report,
+    );
+    validate_buildings(
+        units,
+        buildings,
+        &unit_map,
+        &building_map,
+        &tech_map,
+        &mut report,
+    );
     crate::validate_nodes::validate_nodes(nodes, &mut report);
+    crate::validate_tech::validate_tech(
+        techs,
+        nodes,
+        &unit_map,
+        &building_map,
+        &tech_map,
+        &mut report,
+    );
     report
 }
 
@@ -118,6 +85,7 @@ fn validate_units(
     buildings: &[RawBuilding],
     unit_map: &BTreeMap<&str, usize>,
     building_map: &BTreeMap<&str, usize>,
+    tech_map: &BTreeMap<&str, usize>,
     report: &mut Report,
 ) {
     let kind = Kind::Unit;
@@ -212,6 +180,12 @@ fn validate_units(
                 }
             }
         }
+        if let Some(tech) = &unit.requires_tech
+            && !tech.is_empty()
+            && !tech_map.contains_key(tech.as_str())
+        {
+            unit_issue!(report, id, "requires_tech unknown tech \"{tech}\"");
+        }
     }
 }
 
@@ -220,6 +194,7 @@ fn validate_buildings(
     buildings: &[RawBuilding],
     unit_map: &BTreeMap<&str, usize>,
     building_map: &BTreeMap<&str, usize>,
+    tech_map: &BTreeMap<&str, usize>,
     report: &mut Report,
 ) {
     let kind = Kind::Building;
@@ -275,6 +250,12 @@ fn validate_buildings(
                 }
             }
         }
+        if let Some(tech) = &building.requires_tech
+            && !tech.is_empty()
+            && !tech_map.contains_key(tech.as_str())
+        {
+            building_issue!(report, id, "requires_tech unknown tech \"{tech}\"");
+        }
     }
 }
 
@@ -301,12 +282,13 @@ fn check_identity<'a>(
             Kind::Unit => "id already used by a building",
             Kind::Building => "id already used by a unit",
             Kind::Node => "id already used by another table",
+            Kind::Tech => "id already used by another table",
         };
         report.push(kind, id, detail);
     }
 }
 
-fn check_cost(report: &mut Report, kind: Kind, id: &str, cost: &RawCost) {
+pub(crate) fn check_cost(report: &mut Report, kind: Kind, id: &str, cost: &RawCost) {
     for (field, value) in [
         ("cost.food", cost.food),
         ("cost.timber", cost.timber),
@@ -365,7 +347,7 @@ fn check_reload(
     }
 }
 
-fn fits_seconds(seconds: i64) -> bool {
+pub(crate) fn fits_seconds(seconds: i64) -> bool {
     seconds
         .checked_mul(i64::from(TICKS_PER_SECOND))
         .and_then(|ticks| u32::try_from(ticks).ok())

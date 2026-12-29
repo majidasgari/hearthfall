@@ -33,7 +33,7 @@ impl GameData {
     pub fn node(&self, id: DefId) -> Option<&NodeDef> {
         match self.def(id)? {
             Def::Node(node) => Some(node),
-            Def::Unit(_) | Def::Building(_) => None,
+            Def::Unit(_) | Def::Building(_) | Def::Tech(_) => None,
         }
     }
 
@@ -48,7 +48,7 @@ impl GameData {
     pub fn nodes(&self) -> impl Iterator<Item = &NodeDef> {
         self.defs.iter().filter_map(|def| match def {
             Def::Node(node) => Some(node),
-            Def::Unit(_) | Def::Building(_) => None,
+            Def::Unit(_) | Def::Building(_) | Def::Tech(_) => None,
         })
     }
 }

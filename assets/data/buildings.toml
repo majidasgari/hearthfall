@@ -391,6 +391,7 @@ special = ["unique_unit"]
 id = "bombard_tower"
 name = "Bombard Tower"
 era = 4
+requires_tech = "tower_bombards"
 cost = { gold = 100, stone = 125 }
 build_s = 80
 hp = 2200

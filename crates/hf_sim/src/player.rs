@@ -1,5 +1,6 @@
 //! Per-player state stored in the simulation world.
 
+use hf_core::DefId;
 use hf_core::PlayerId;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,8 @@ pub struct Player {
     pub resources: [i64; 4],
     /// Current era; every player starts in Era I (Founding).
     pub era: u8,
+    /// Researched technologies, sorted ascending by [`DefId`].
+    pub techs: Vec<DefId>,
     /// Maximum population allowed for this player.
     pub pop_limit: u16,
 }
@@ -29,6 +32,7 @@ impl Player {
             active: id.is_player(),
             resources: STARTING_RESOURCES,
             era: 1,
+            techs: Vec::new(),
             pop_limit: 200,
         }
     }

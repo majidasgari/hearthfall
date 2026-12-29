@@ -1,9 +1,11 @@
 use hf_data::{
-    BuildingDef, Def, GameData, LoadError, UnitDef, data_hash, load_default, load_from_str,
+    BuildingDef, Def, GameData, LoadError, Op, Stat, UnitDef, data_hash, load_default,
+    load_from_str,
 };
 const UNITS: &str = include_str!("../../../assets/data/units.toml");
 const BUILDINGS: &str = include_str!("../../../assets/data/buildings.toml");
 const RESOURCES: &str = include_str!("../../../assets/data/resources.toml");
+const TECHS: &str = include_str!("../../../assets/data/techs.toml");
 fn load() -> GameData {
     load_default().expect("default data must load")
 }
@@ -21,8 +23,8 @@ fn building<'a>(data: &'a GameData, key: &str) -> &'a BuildingDef {
     data.building(id)
         .unwrap_or_else(|| panic!("missing building def {key}"))
 }
-fn fail(units: &str, buildings: &str, resources: &str) -> LoadError {
-    load_from_str(units, buildings, resources).expect_err("expected a load error")
+fn fail(units: &str, buildings: &str, resources: &str, techs: &str) -> LoadError {
+    load_from_str(units, buildings, resources, techs).expect_err("expected a load error")
 }
 fn changed(text: &str, from: &str, to: &str) -> String {
     let changed = text.replacen(from, to, 1);
@@ -30,10 +32,10 @@ fn changed(text: &str, from: &str, to: &str) -> String {
     changed
 }
 fn unit_error(from: &str, to: &str) -> LoadError {
-    fail(&changed(UNITS, from, to), BUILDINGS, RESOURCES)
+    fail(&changed(UNITS, from, to), BUILDINGS, RESOURCES, TECHS)
 }
 fn building_error(from: &str, to: &str) -> LoadError {
-    fail(UNITS, &changed(BUILDINGS, from, to), RESOURCES)
+    fail(UNITS, &changed(BUILDINGS, from, to), RESOURCES, TECHS)
 }
 macro_rules! assert_error {
     ($error:expr, $expected:expr) => {
@@ -55,22 +57,25 @@ fn default_data_has_expected_counts() {
     assert_eq!(data.units().count(), 38);
     assert_eq!(data.buildings().count(), 25);
     assert_eq!(data.nodes().count(), 11);
+    assert_eq!((data.tech_count(), data.techs().count()), (44, 44));
 }
 #[test]
 fn def_ids_follow_file_order() {
     let data = load();
-    assert_eq!(data.defs.len(), 74);
+    assert_eq!(data.defs.len(), 118);
     for (index, def) in data.defs.iter().enumerate() {
         let id = match def {
             Def::Unit(unit) => unit.def_id,
             Def::Building(building) => building.def_id,
             Def::Node(node) => node.def_id,
+            Def::Tech(tech) => tech.def_id,
         };
         assert_eq!(usize::from(id.0), index);
     }
     assert!(data.unit_key("settler").unwrap().0 < 38);
     assert!(data.building_key("hall").unwrap().0 >= 38);
     assert_eq!(data.node_key("berry_bush").unwrap().0, 63);
+    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 74);
 }
 #[test]
 fn spec_spot_checks() {
@@ -116,6 +121,13 @@ fn spec_spot_checks() {
     assert_eq!((great_monument.w, great_monument.h), (5, 5));
 }
 #[test]
+fn stat_and_op_render_toml_vocabulary() {
+    assert_eq!(Stat::GatherPermille.as_str(), "gather_permille");
+    assert_eq!(Stat::BuildingHpPermille.as_str(), "building_hp_permille");
+    assert_eq!(Op::Add.as_str(), "add");
+    assert_eq!(Op::MulPermille.as_str(), "mul_permille");
+}
+#[test]
 fn upgrade_chain_resolves_by_id() {
     let data = load();
     let chain = ["levy", "footman", "swordguard", "warden"];
@@ -130,8 +142,11 @@ fn data_hash_is_stable_and_sensitive() {
     let first = load();
     let second = load();
     assert_eq!(data_hash(&first), data_hash(&second));
-    let changed = changed(UNITS, "cost = { food = 50 }", "cost = { food = 51 }");
-    let data = load_from_str(&changed, BUILDINGS, RESOURCES).unwrap();
+    let changed_units = changed(UNITS, "cost = { food = 50 }", "cost = { food = 51 }");
+    let data = load_from_str(&changed_units, BUILDINGS, RESOURCES, TECHS).unwrap();
+    assert_ne!(data_hash(&first), data_hash(&data));
+    let changed_techs = changed(TECHS, "research_s = 30", "research_s = 31");
+    let data = load_from_str(UNITS, BUILDINGS, RESOURCES, &changed_techs).unwrap();
     assert_ne!(data_hash(&first), data_hash(&data));
 }
 #[test]
@@ -142,7 +157,7 @@ fn validation_reports_every_message() {
         "era = 0\nfrom = \"hall\"",
     );
     let text = changed(&text, "speed = 900", "speed = 0");
-    let error = fail(&text, BUILDINGS, RESOURCES);
+    let error = fail(&text, BUILDINGS, RESOURCES, TECHS);
     assert_error!(error, "unit \"settler\": era 0 out of range 1..=4");
     assert_error!(error, "unit \"settler\": speed 0 must be > 0");
 }

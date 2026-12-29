@@ -36,6 +36,11 @@ pub(crate) fn build_command(
     if building_def.era > player.era {
         return false;
     }
+    if let Some(tech) = building_def.requires_tech
+        && !world.has_tech(issuer, tech)
+    {
+        return false;
+    }
     if !needs_met(world, issuer, &building_def.needs) {
         return false;
     }
@@ -84,7 +89,7 @@ pub(crate) fn repair_command(
     let Some(def) = world.data.building(building.def) else {
         return false;
     };
-    if building.hp >= def.hp {
+    if building.hp >= world.building_hp_max(issuer, def) {
         return false;
     }
     let workers = eligible_units(world, issuer, units, "repair");
@@ -125,6 +130,11 @@ pub(crate) fn train_command(
     if unit_def.from != Some(entity.def) {
         return false;
     }
+    if let Some(tech) = unit_def.requires_tech
+        && !world.has_tech(issuer, tech)
+    {
+        return false;
+    }
     let Some(player) = world.player(issuer) else {
         return false;
     };
@@ -132,7 +142,13 @@ pub(crate) fn train_command(
         return false;
     }
     let cost = unit_def.cost;
-    let train_ticks = unit_def.train_ticks;
+    let train_permille = world
+        .unit_stat(issuer, unit_def, hf_data::Stat::TrainPermille)
+        .max(0);
+    let train_ticks =
+        u32::try_from(i64::from(unit_def.train_ticks) * i64::from(train_permille) / 1000)
+            .unwrap_or(u32::MAX)
+            .max(1);
 
     let mut changed = false;
     for _ in 0..count {

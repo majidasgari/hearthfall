@@ -1,6 +1,6 @@
 //! Placement-mode input and the scripted `--demo build` commands.
 
-use hf_core::EntityId;
+use hf_core::{EntityId, PlayerId, Tile};
 use hf_sim::Command;
 use macroquad::prelude::{KeyCode, MouseButton, is_key_pressed, is_mouse_button_pressed};
 
@@ -9,14 +9,51 @@ use crate::setup::{BUILD_BARRACKS_TILE, BUILD_COTTAGE_TILE};
 use crate::ui::command_panel;
 
 impl App {
+    /// Left click on the map with no unit under the cursor: select an own
+    /// building, or clear the selection on empty ground (unless shift is held).
+    pub(crate) fn click_select_building(&mut self, tile: Tile, owner: PlayerId, shift: bool) {
+        let building = self.session.as_ref().and_then(|session| {
+            let world = session.world();
+            world.building_at(tile).filter(|&id| {
+                world
+                    .entities
+                    .get(id)
+                    .is_some_and(|entity| entity.owner == owner && entity.hp > 0)
+            })
+        });
+        if let Some(id) = building {
+            self.selection.clear();
+            self.selected_building = Some(id);
+        } else if !shift {
+            self.selection.clear();
+            self.selected_building = None;
+        }
+    }
+
+    /// Drops a selected building that no longer exists.
+    pub(crate) fn retain_selected_building(&mut self) {
+        self.selected_building = self.selected_building.filter(|id| {
+            self.session
+                .as_ref()
+                .and_then(|session| session.world().entities.get(*id))
+                .is_some_and(|entity| entity.building.is_some())
+        });
+    }
+
     /// True when a left click at `mouse` would land on a drawn command-panel button,
     /// so the click must not also start a selection or a move order.
     pub(crate) fn panel_pointer_blocked(&self, mouse: (f32, f32), vp: (f32, f32)) -> bool {
         let Some(session) = self.session.as_ref() else {
             return false;
         };
-        command_panel::panel_applies(session.world(), session.local_player(), &self.selection)
-            && command_panel::button_at(mouse, vp).is_some()
+        command_panel::pointer_over(
+            session.world(),
+            session.local_player(),
+            &self.selection,
+            self.selected_building,
+            mouse,
+            vp,
+        )
     }
 
     /// Handles left click (place), right click / Escape (cancel) while placing.

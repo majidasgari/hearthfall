@@ -5,6 +5,7 @@
 pub mod app;
 mod app_build;
 mod app_summary;
+mod app_tech;
 pub mod assets;
 pub mod camera;
 pub mod demo_map;

@@ -5,6 +5,7 @@
 //! pathfinding and actual movement ran earlier in `movement::run`.
 
 use hf_core::{DefId, EntityId, PlayerId, Pos, Resource};
+use hf_data::Stat;
 
 use crate::entity::{GatherPhase, Order, ResourceState, Route, UnitState};
 use crate::event::SimEvent;
@@ -211,14 +212,19 @@ fn work(
     let Some(carrying) = gather_carry(world, id) else {
         return;
     };
+    let Some(unit_def) = world.data.unit(context.unit_def) else {
+        return;
+    };
+    let carry_cap = i64::from(world.unit_stat(context.owner, unit_def, Stat::Carry)) * 1000;
+    let gather_permille = world.gather_permille(context.owner, unit_def, &target.key);
+    let rate = (target.rate * i64::from(gather_permille) / 1000).max(1);
     let Some(remaining) = resource(world, context.target).map(|r| r.remaining) else {
         idle_unit(world, id);
         return;
     };
-    let take = target
-        .rate
+    let take = rate
         .min(remaining.max(0))
-        .min((CARRY_CAP - carrying).max(0));
+        .min((carry_cap - carrying).max(0));
     if let Some(resource) = resource_mut(world, context.target) {
         resource.remaining -= take;
     }
@@ -256,7 +262,7 @@ fn work(
     let Some((carrying, res)) = gather_load(world, id) else {
         return;
     };
-    if carrying >= CARRY_CAP {
+    if carrying >= carry_cap {
         match nearest_dropoff(world, context.owner, context.pos, res) {
             Some((_, building_pos, _)) => start_dropoff(world, id, building_pos),
             None => idle_unit(world, id),

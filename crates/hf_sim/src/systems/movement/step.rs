@@ -72,7 +72,7 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
     let Some(layer) = super::walker_layer(world, entity) else {
         return;
     };
-    let mut remaining = i64::from((world.speed_of(id) / 20).max(0));
+    let mut remaining = i64::from((world.speed_of(id) / 20).max(1));
     let mut pos = entity.pos;
     let dest = unit.dest;
     let mut route = unit.route;

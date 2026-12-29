@@ -13,6 +13,7 @@ pub enum Demo {
     Pathing,
     Economy,
     Build,
+    Tech,
 }
 
 impl Demo {
@@ -25,6 +26,7 @@ impl Demo {
             "pathing" => Self::Pathing,
             "economy" => Self::Economy,
             "build" => Self::Build,
+            "tech" => Self::Tech,
             _ => Self::Terrain,
         }
     }
@@ -38,6 +40,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Pathing => choke_map(),
         Demo::Economy => economy_map(),
         Demo::Build => build_map(),
+        Demo::Tech => build_map(),
     }
 }
 

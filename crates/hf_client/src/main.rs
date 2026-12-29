@@ -195,7 +195,7 @@ async fn main() {
     let sprite_demo = cli.demo == Demo::Sprites;
     let session_demo = matches!(
         cli.demo,
-        Demo::Match | Demo::Pathing | Demo::Economy | Demo::Build
+        Demo::Match | Demo::Pathing | Demo::Economy | Demo::Build | Demo::Tech
     );
 
     let sprite_sheet = if sprite_demo {
@@ -273,17 +273,23 @@ async fn main() {
                     );
                 }
             }
-            let chosen = app.session.as_ref().and_then(|session| {
-                command_panel::draw_and_input(
-                    session.world(),
-                    &session.world().data,
-                    session.local_player(),
-                    &app.selection,
-                    vp,
-                )
-            });
+            let selected_building = app.selected_building;
+            let actions = app
+                .session
+                .as_ref()
+                .map(|session| {
+                    command_panel::draw_and_input(
+                        session.world(),
+                        &session.world().data,
+                        session.local_player(),
+                        &app.selection,
+                        selected_building,
+                        vp,
+                    )
+                })
+                .unwrap_or_default();
             if screenshot.is_none()
-                && let Some(def) = chosen
+                && let Some(def) = app.apply_panel_actions(actions)
                 && app.placement.def.is_none()
             {
                 app.placement = placement::Placement::start(def);

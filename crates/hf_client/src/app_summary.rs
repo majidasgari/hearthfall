@@ -62,6 +62,7 @@ impl App {
             }
             Demo::Economy => self.economy_summary(),
             Demo::Build => self.build_summary(),
+            Demo::Tech => self.tech_summary(),
             _ => None,
         }
     }
@@ -121,6 +122,28 @@ impl App {
             gatherers[1],
             gatherers[2],
             gatherers[3]
+        ))
+    }
+
+    /// The summary line printed when the tech demo ends.
+    pub fn tech_summary(&self) -> Option<String> {
+        let session = self.session.as_ref()?;
+        let world = session.world();
+        let player = world.player(session.local_player())?;
+        let research = self
+            .tech_hall
+            .and_then(|id| world.entities.get(id))
+            .and_then(|entity| entity.building.as_ref())
+            .and_then(|building| building.research)
+            .and_then(|(def, _)| world.data.tech(def))
+            .map(|tech| tech.key.clone())
+            .unwrap_or_else(|| "none".to_owned());
+        Some(format!(
+            "demo tech: era {} techs {} food {} research {}",
+            player.era,
+            player.techs.len(),
+            player.resources[0] / 1000,
+            research
         ))
     }
 }

@@ -21,19 +21,31 @@ mod tests {
     use crate::load_from_str;
 
     const UNITS: &str = "[[unit]]\nid = \"x\"\nname = \"X\"\nera = 1\ncost = { food = 1 }\nhp = 10\nattack = 0\narmor_melee = 0\narmor_pierce = 0\nrange = 0\nreload_ms = 0\nspeed = 100\nline = \"x\"\nsight = 1\n";
+    const BUILDINGS: &str = "[[building]]\nid = \"b\"\nname = \"B\"\nera = 1\nbuild_s = 1\nhp = 10\nw = 1\nh = 1\nsight = 1\n";
     const NODES: &str = "[[node]]\nid = \"tree\"\nname = \"Tree\"\nyields = \"timber\"\namount = 100\nrate = 380\nblocks = true\nspeed = 0\n";
+    const TECHS: &str = "[[tech]]\nid = \"t\"\nname = \"T\"\nera = 1\nbuilding = \"b\"\ncost = { food = 1 }\nresearch_s = 1\n";
 
     #[test]
     fn hash_is_stable_and_sensitive_to_data() {
-        let first = load_from_str(UNITS, "", NODES).unwrap();
-        let second = load_from_str(UNITS, "", NODES).unwrap();
+        let first = load_from_str(UNITS, BUILDINGS, NODES, TECHS).unwrap();
+        let second = load_from_str(UNITS, BUILDINGS, NODES, TECHS).unwrap();
         assert_eq!(data_hash(&first), data_hash(&second));
 
-        let changed = load_from_str(&UNITS.replace("hp = 10", "hp = 11"), "", NODES).unwrap();
+        let changed = load_from_str(
+            &UNITS.replace("hp = 10", "hp = 11"),
+            BUILDINGS,
+            NODES,
+            TECHS,
+        )
+        .unwrap();
         assert_ne!(data_hash(&first), data_hash(&changed));
 
         let nodes = NODES.replace("amount = 100", "amount = 101");
-        let changed = load_from_str(UNITS, "", &nodes).unwrap();
+        let changed = load_from_str(UNITS, BUILDINGS, &nodes, TECHS).unwrap();
+        assert_ne!(data_hash(&first), data_hash(&changed));
+
+        let techs = TECHS.replace("research_s = 1", "research_s = 2");
+        let changed = load_from_str(UNITS, BUILDINGS, NODES, &techs).unwrap();
         assert_ne!(data_hash(&first), data_hash(&changed));
     }
 }

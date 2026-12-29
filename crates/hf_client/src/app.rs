@@ -12,7 +12,7 @@ use crate::render::entities::{EntityView, Positions};
 use crate::selection::{Selection, unit_at_point, units_in_rect};
 use crate::setup::{
     FIRST_MOVE, PATHING_TARGET, SECOND_MOVE, build_setup, demo_camera, economy_setup, match_setup,
-    pathing_setup,
+    pathing_setup, tech_setup,
 };
 use crate::timing::FixedClock;
 
@@ -40,6 +40,8 @@ pub struct App {
     /// Local turn-bundle session; present in `--demo match` and `--demo pathing`.
     pub session: Option<LocalSession>,
     pub selection: Selection,
+    /// The own complete building selected by a map click, if any.
+    pub selected_building: Option<EntityId>,
     pub positions: Positions,
     pub view: EntityView,
     /// Previous mouse position while the middle button drags the camera.
@@ -58,6 +60,10 @@ pub struct App {
     pub(crate) build_hall: Option<EntityId>,
     /// How many scripted build-demo commands have been submitted.
     pub(crate) build_stage: u8,
+    /// The tech demo's hall, used by the scripted research commands.
+    pub(crate) tech_hall: Option<EntityId>,
+    /// How many scripted tech-demo research commands have been submitted.
+    pub(crate) tech_stage: u8,
 }
 
 impl App {
@@ -66,6 +72,7 @@ impl App {
         let map = build_demo_map(demo);
         let mut economy_orders = Vec::new();
         let mut build_hall = None;
+        let mut tech_hall = None;
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
             Demo::Pathing => pathing_setup(),
@@ -79,9 +86,15 @@ impl App {
                 build_hall = setup.hall;
                 (Some(setup.session), setup.settler_ids, setup.settler_spawns)
             }
+            Demo::Tech => {
+                let setup = tech_setup();
+                tech_hall = setup.hall;
+                (Some(setup.session), setup.settler_ids, setup.settler_spawns)
+            }
             _ => (None, Vec::new(), Vec::new()),
         };
         let camera = demo_camera(demo, &map);
+        let selected_building = if demo == Demo::Tech { tech_hall } else { None };
         Self {
             demo,
             clock: FixedClock::new(),
@@ -91,6 +104,7 @@ impl App {
             selected: None,
             session,
             selection: Selection::default(),
+            selected_building,
             positions: Positions::default(),
             view: EntityView { anim_ms: 0 },
             drag_prev: None,
@@ -103,6 +117,8 @@ impl App {
             placement: Placement::default(),
             build_hall,
             build_stage: 0,
+            tech_hall,
+            tech_stage: 0,
         }
     }
 
@@ -220,9 +236,11 @@ impl App {
         };
         let owner = session.local_player();
         match unit_at_point(session.world(), &self.camera, vp, mouse, owner) {
-            Some(id) => self.selection.click(id, shift),
-            None if !shift => self.selection.clear(),
-            None => {}
+            Some(id) => {
+                self.selected_building = None;
+                self.selection.click(id, shift);
+            }
+            None => self.click_select_building(tile, owner, shift),
         }
     }
 
@@ -300,6 +318,7 @@ impl App {
         }
         // Build demo: scripted Build, Train and Build commands at turns 0, 60 and 200.
         self.script_build(turn, tick_in_turn);
+        self.script_tech(turn, tick_in_turn);
 
         let Some(session) = self.session.as_mut() else {
             return;
@@ -307,6 +326,7 @@ impl App {
         self.positions.snapshot(session.world());
         session.step_tick(events);
         self.selection.retain_alive(session.world());
+        self.retain_selected_building();
     }
 
     /// Queues a Move for the six demo settlers; does nothing without them.

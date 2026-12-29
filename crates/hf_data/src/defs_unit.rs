@@ -62,6 +62,7 @@ pub struct UnitDef {
     pub sight: u8,
     pub accuracy_permille: u16,
     pub carry: u16,
+    pub requires_tech: Option<DefId>,
 }
 
 /// Top-level `units.toml` wrapper.
@@ -139,6 +140,8 @@ pub(crate) struct RawUnit {
     pub accuracy: u16,
     #[serde(default = "default_carry")]
     pub carry: u16,
+    #[serde(default)]
+    pub requires_tech: Option<String>,
 }
 
 #[cfg(test)]

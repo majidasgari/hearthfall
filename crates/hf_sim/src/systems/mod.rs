@@ -6,4 +6,5 @@ pub mod gather;
 pub mod herd;
 pub mod movement;
 pub mod production;
+pub mod research;
 pub mod separation;
