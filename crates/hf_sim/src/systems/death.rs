@@ -16,6 +16,7 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
         .collect();
     for id in dead {
         crate::systems::garrison::eject_before_death(world, id);
+        crate::systems::relic::drop_building_relics(world, id);
         if world.entities.remove(id).is_some() {
             events.push(SimEvent::Died { id });
         }

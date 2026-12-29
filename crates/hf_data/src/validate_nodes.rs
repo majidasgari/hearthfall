@@ -58,7 +58,9 @@ fn check_yields(report: &mut Report, id: &str, yields: &str) {
 }
 
 fn check_amount(report: &mut Report, id: &str, amount: i64) {
-    if amount <= 0 {
+    // The relic marker node has no harvestable amount (`amount = 0`).
+    let minimum = if id == "relic" { 0 } else { 1 };
+    if amount < minimum {
         issue(report, id, format_args!("amount {amount} must be > 0"));
     } else if amount.checked_mul(RES_SCALE).is_none() {
         issue(report, id, format_args!("amount {amount} is too large"));

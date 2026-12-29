@@ -60,6 +60,14 @@ pub fn apply_command(
             crate::systems::garrison::town_bell_command(world, issuer, *hall, *ring)
         }
         Command::Deploy { units, deployed } => deploy_command(world, issuer, units, *deployed),
+        Command::MarketBuy { res } => crate::apply_support::market_buy(world, issuer, *res),
+        Command::MarketSell { res } => crate::apply_support::market_sell(world, issuer, *res),
+        Command::Tribute { to, res, amount } => {
+            crate::apply_support::tribute(world, issuer, *to, *res, *amount, events)
+        }
+        Command::SetDiplomacy { to, relation } => {
+            crate::apply_support::set_diplomacy(world, issuer, *to, *relation)
+        }
         _ => false,
     }
 }
@@ -174,6 +182,7 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
                 unit.gather = None;
                 unit.wait_ticks = 0;
                 unit.repaths = 0;
+                crate::apply_support::clear_support(unit);
             }
             None => {
                 // Stop resets the routing state to idle; stance and facing are kept.
@@ -187,6 +196,7 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
                 unit.gather = None;
                 unit.wait_ticks = 0;
                 unit.repaths = 0;
+                crate::apply_support::clear_support(unit);
             }
         }
         changed = true;
@@ -203,6 +213,77 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
     let Some(target_entity) = world.entities.get(target) else {
         return false;
     };
+    let target_pos = target_entity.pos;
+    // Trade units take a building target (own market or harbor).
+    if target_entity.resource.is_none()
+        && let Some(building_def) = world.data.building(target_entity.def)
+        && target_entity.building.is_some()
+    {
+        let key = building_def.key.clone();
+        if key != "market" && key != "harbor" {
+            return false;
+        }
+        let complete = target_entity
+            .building
+            .as_ref()
+            .is_some_and(|state| state.is_complete());
+        if target_entity.owner != issuer || !complete {
+            return false;
+        }
+        let mut changed = false;
+        for &id in units {
+            let Some((owner, def)) = world
+                .entities
+                .get(id)
+                .map(|entity| (entity.owner, entity.def))
+            else {
+                continue;
+            };
+            if owner != issuer {
+                continue;
+            }
+            let Some(unit_def) = world.data.unit(def) else {
+                continue;
+            };
+            if !unit_def.special.iter().any(|special| special == "trade") {
+                continue;
+            }
+            let ship = crate::gather_rules::is_ship(unit_def);
+            let valid = if ship {
+                key == "harbor"
+            } else {
+                key == "market"
+            };
+            if !valid {
+                continue;
+            }
+            let Some(entity) = world.entities.get_mut(id) else {
+                continue;
+            };
+            let Some(unit) = entity.unit.as_mut() else {
+                continue;
+            };
+            unit.order = Order::Gather { target };
+            unit.target = None;
+            unit.gather = Some(GatherState {
+                target,
+                carrying: 0,
+                res: crate::command::Resource::Gold,
+                phase: GatherPhase::ToNode,
+            });
+            unit.dest = target_pos;
+            unit.moving = true;
+            unit.route = Route::None;
+            unit.path.clear();
+            unit.wait_ticks = 0;
+            unit.repaths = 0;
+            unit.trade_home = Some(target);
+            unit.trade_far = None;
+            unit.trade_leg = 0;
+            changed = true;
+        }
+        return changed;
+    }
     let Some(resource) = target_entity.resource.as_ref() else {
         return false;
     };
@@ -211,7 +292,7 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
     };
     let yields = node_def.yields;
     let is_field = node_def.key == "field";
-    let target_pos = target_entity.pos;
+    let is_relic = node_def.key == "relic";
     let mut changed = false;
     for &id in units {
         if is_field && has_other_gatherer(world, id, target) {
@@ -230,7 +311,20 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
         let Some(unit_def) = world.data.unit(def) else {
             continue;
         };
-        if !crate::gather_rules::can_gather(unit_def, node_def) {
+        if is_relic {
+            let cap = unit_def
+                .special
+                .iter()
+                .any(|special| special == "carry_relic");
+            let carrying = world
+                .entities
+                .get(id)
+                .and_then(|entity| entity.unit.as_ref())
+                .is_some_and(|unit| unit.carrying_relic);
+            if !cap || carrying {
+                continue;
+            }
+        } else if !crate::gather_rules::can_gather(unit_def, node_def) {
             continue;
         }
         let Some(entity) = world.entities.get_mut(id) else {
@@ -253,6 +347,7 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
         unit.path.clear();
         unit.wait_ticks = 0;
         unit.repaths = 0;
+        unit.convert_progress = 0;
         changed = true;
     }
     changed
@@ -282,6 +377,7 @@ fn delete_entity(
         return false;
     }
     crate::systems::garrison::eject_before_death(world, entity);
+    crate::systems::relic::drop_building_relics(world, entity);
     if world.entities.remove(entity).is_none() {
         return false;
     }

@@ -1,8 +1,9 @@
 //! Map-click and box selection helpers for the local player's own units.
 
 use hf_core::Tile;
+use macroquad::prelude::*;
 
-use crate::app::App;
+use crate::app::{App, DRAG_THRESHOLD};
 use crate::selection::{unit_at_point, units_in_rect};
 
 impl App {
@@ -44,5 +45,28 @@ impl App {
             self.selection.clear();
             self.selection.add(&ids);
         }
+    }
+}
+
+impl App {
+    /// Draws the 1 px white rubber band while a left-button drag is active.
+    pub fn draw_drag_rect(&self) {
+        let Some(start) = self.select_drag else {
+            return;
+        };
+        let mouse = mouse_position();
+        let dx = mouse.0 - start.0;
+        let dy = mouse.1 - start.1;
+        if dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD {
+            return;
+        }
+        draw_rectangle_lines(
+            start.0.min(mouse.0),
+            start.1.min(mouse.1),
+            dx.abs(),
+            dy.abs(),
+            1.0,
+            WHITE,
+        );
     }
 }

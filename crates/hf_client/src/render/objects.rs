@@ -147,6 +147,11 @@ fn draw_node_marker(key: &str, x: f32, y: f32, zoom: f32) {
             draw_circle(x, y - 8.0 * z, 10.0 * z, GOLD_COLOR);
             draw_circle(x - 3.0 * z, y - 11.0 * z, 3.5 * z, GOLD_SHINE);
         }
+        "relic" => {
+            draw_circle(x, y - 8.0 * z, 11.0 * z, GOLD_COLOR);
+            draw_circle(x, y - 8.0 * z, 6.0 * z, GOLD_SHINE);
+            draw_circle(x - 2.0 * z, y - 10.0 * z, 2.5 * z, WHITE);
+        }
         "stone" => {
             draw_circle(x, y - 8.0 * z, 10.0 * z, STONE_COLOR);
             draw_circle(x + 3.0 * z, y - 5.0 * z, 4.0 * z, STONE_SHADE);

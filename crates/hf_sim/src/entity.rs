@@ -78,6 +78,8 @@ pub struct BuildingState {
     pub attack_cd: u32,
     /// Healing accumulator: every 10 ticks heals each garrisoned unit by 1 HP.
     pub heal_acc: u8,
+    /// Relics deposited in this Abbey (task 14.2).
+    pub relics: u8,
 }
 
 impl BuildingState {
@@ -92,6 +94,7 @@ impl BuildingState {
             garrison: Vec::new(),
             attack_cd: 0,
             heal_acc: 0,
+            relics: 0,
         }
     }
 
@@ -169,6 +172,22 @@ pub struct UnitState {
     pub deployed: bool,
     /// Ticks left before a deploying unit may move or fire.
     pub deploy_ticks: u32,
+    /// Ticks until a chaplain may start another conversion (task 14.1).
+    pub faith_cd: u32,
+    /// Remaining ticks of the current conversion attempt (0 = none).
+    pub convert_progress: u32,
+    /// True while a chaplain carries a relic (task 14.2).
+    pub carrying_relic: bool,
+    /// Healing accumulator: every 10 ticks heals the current target by 1 HP.
+    pub heal_acc: u8,
+    /// Entity currently being healed by this chaplain.
+    pub heal_target: Option<EntityId>,
+    /// Trade route home building (task 14.4).
+    pub trade_home: Option<EntityId>,
+    /// Current far trade destination.
+    pub trade_far: Option<EntityId>,
+    /// Trade leg: 0 = outbound to far market, 1 = returning home.
+    pub trade_leg: u8,
 }
 
 impl UnitState {
@@ -196,6 +215,14 @@ impl UnitState {
             saved_order: None,
             deployed: false,
             deploy_ticks: 0,
+            faith_cd: 0,
+            convert_progress: 0,
+            carrying_relic: false,
+            heal_acc: 0,
+            heal_target: None,
+            trade_home: None,
+            trade_far: None,
+            trade_leg: 0,
         }
     }
 }

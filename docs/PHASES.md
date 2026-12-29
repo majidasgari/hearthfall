@@ -19,7 +19,7 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 | 12 | 11.1–11.6 | M11 multiplayer (lockstep) | specs/phase12_m11_multiplayer.md | done `5df5d85` |
 | 13 | 12.1–12.4 | M12 fortifications and siege | specs/phase13_m12_fortifications.md | done `31cdf3e` |
 | 14 | 13.1–13.4 | M13 naval | specs/phase14_m13_naval.md | done `8548a27` |
-| 15 | 14.1–14.5 | M14 support systems | specs/phase15_m14_support.md | written |
+| 15 | 14.1–14.5 | M14 support systems | specs/phase15_m14_support.md | in-review-done |
 | 16 | 15.1–15.9 | M15 factions | specs/phase16_m15_factions.md | written |
 | 17 | 16.1–16.9 | M16 maps | specs/phase17_m16_maps.md | written |
 | 18 | 17.1–17.6 | M17 AI | specs/phase18_m17_ai.md | written |

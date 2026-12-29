@@ -83,28 +83,25 @@ fn is_arrow_or_bullet(kind: u8) -> bool {
 /// `None` is returned for events without a sound of their own; `Attacked` and
 /// `Dealt` both map to a sound so melee hits and projectile hits are covered.
 pub fn sound_for_event(ev: &SimEvent) -> Option<&'static str> {
-    Some(match ev {
-        SimEvent::Attacked { .. } => "attack_sword",
-        SimEvent::Dealt { .. } => "hit_melee",
-        SimEvent::ProjectileFired { kind, .. } => {
-            if is_arrow_or_bullet(*kind) {
-                "attack_arrow"
-            } else {
-                "attack_siege"
-            }
-        }
-        SimEvent::ProjectileHit { kind, .. } => {
-            if is_arrow_or_bullet(*kind) {
-                "hit_melee"
-            } else {
-                "hit_building"
-            }
-        }
-        SimEvent::Died { .. } => "unit_die",
-        SimEvent::Built { .. } => "build_done",
-        SimEvent::Trained { .. } => "train_done",
-        SimEvent::ResearchDone { .. } => "research_done",
-    })
+    match ev {
+        SimEvent::Attacked { .. } => Some("attack_sword"),
+        SimEvent::Dealt { .. } => Some("hit_melee"),
+        SimEvent::ProjectileFired { kind, .. } => Some(if is_arrow_or_bullet(*kind) {
+            "attack_arrow"
+        } else {
+            "attack_siege"
+        }),
+        SimEvent::ProjectileHit { kind, .. } => Some(if is_arrow_or_bullet(*kind) {
+            "hit_melee"
+        } else {
+            "hit_building"
+        }),
+        SimEvent::Died { .. } => Some("unit_die"),
+        SimEvent::Built { .. } => Some("build_done"),
+        SimEvent::Trained { .. } => Some("train_done"),
+        SimEvent::ResearchDone { .. } => Some("research_done"),
+        SimEvent::Converted { .. } | SimEvent::Tribute { .. } => None,
+    }
 }
 
 impl Sounds {

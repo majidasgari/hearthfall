@@ -25,9 +25,12 @@ pub(crate) fn is_fishing_ship(unit: &UnitDef) -> bool {
 ///
 /// Water nodes (`deep_fish`, `fish_trap`) accept only ships with `fishing`.
 /// `shore_fish` and every other node accept only non-ship land units; ships
-/// without `fishing` are rejected everywhere.
+/// without `fishing` are rejected everywhere. Relics are never gather nodes:
+/// only the `carry_relic` command branch and the relic system may consume them.
 pub(crate) fn can_gather(unit: &UnitDef, node: &NodeDef) -> bool {
-    if is_water_node(node) {
+    if node.key == "relic" {
+        false
+    } else if is_water_node(node) {
         is_fishing_ship(unit)
     } else {
         !is_ship(unit)

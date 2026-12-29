@@ -67,6 +67,14 @@ fn entity_postcard_roundtrip() {
             }),
             deployed: true,
             deploy_ticks: 17,
+            faith_cd: 55,
+            convert_progress: 12,
+            carrying_relic: true,
+            heal_acc: 3,
+            heal_target: None,
+            trade_home: None,
+            trade_far: None,
+            trade_leg: 1,
         }),
         ..sample(8, None)
     };
@@ -135,6 +143,14 @@ fn idle_unit_state_is_aggressive_facing_east_with_no_order() {
             saved_order: None,
             deployed: false,
             deploy_ticks: 0,
+            faith_cd: 0,
+            convert_progress: 0,
+            carrying_relic: false,
+            heal_acc: 0,
+            heal_target: None,
+            trade_home: None,
+            trade_far: None,
+            trade_leg: 0,
         }
     );
     assert_eq!(unit.route, Route::None);

@@ -28,7 +28,7 @@ const EDGE_SCROLL_SPEED: f32 = 400.0;
 /// Distance in pixels from a screen edge that triggers edge scrolling.
 const EDGE_MARGIN: f32 = 20.0;
 /// Mouse travel in pixels that turns a left click into a box-selection drag.
-const DRAG_THRESHOLD: f32 = 4.0;
+pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
 
 /// Everything the client shows for one local session.
 pub struct App {
@@ -49,7 +49,7 @@ pub struct App {
     /// Previous mouse position while the middle button drags the camera.
     drag_prev: Option<(f32, f32)>,
     /// Where the current left-button drag started.
-    select_drag: Option<(f32, f32)>,
+    pub(crate) select_drag: Option<(f32, f32)>,
     pub(crate) scripted_first: bool,
     scripted_second: bool,
     pub(crate) settler_ids: Vec<EntityId>,
@@ -79,6 +79,8 @@ pub struct App {
     pub net_chat: Vec<String>,
     /// Turn announced by the server's last `Desync`, once one was recorded.
     pub desync: Option<u32>,
+    /// State of the `--demo support` script.
+    pub support: crate::app_support::SupportState,
 }
 
 impl App {
@@ -89,6 +91,7 @@ impl App {
         let mut build_hall = None;
         let mut tech_hall = None;
         let mut battle_army = Vec::new();
+        let mut support = crate::app_support::SupportState::default();
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
             Demo::Pathing => pathing_setup(),
@@ -119,6 +122,11 @@ impl App {
             }
             Demo::Naval => {
                 let setup = crate::app_naval::naval_setup();
+                (Some(setup.session), Vec::new(), Vec::new())
+            }
+            Demo::Support => {
+                let setup = crate::app_support::support_setup();
+                support = setup.state;
                 (Some(setup.session), Vec::new(), Vec::new())
             }
             _ => (None, Vec::new(), Vec::new()),
@@ -160,6 +168,7 @@ impl App {
             net_names: Vec::new(),
             net_chat: Vec::new(),
             desync: None,
+            support,
         }
     }
 
@@ -315,6 +324,7 @@ impl App {
         self.script_battle(turn, tick_in_turn);
         self.script_siege(turn, tick_in_turn);
         self.script_naval(turn, tick_in_turn);
+        self.script_support(turn, tick_in_turn);
 
         let Some(session) = self.session.as_mut() else {
             return;
@@ -372,26 +382,5 @@ impl App {
         if let Some(session) = self.session.as_mut() {
             session.submit(commands);
         }
-    }
-
-    /// Draws the 1 px white rubber band while a left-button drag is active.
-    pub fn draw_drag_rect(&self) {
-        let Some(start) = self.select_drag else {
-            return;
-        };
-        let mouse = mouse_position();
-        let dx = mouse.0 - start.0;
-        let dy = mouse.1 - start.1;
-        if dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD {
-            return;
-        }
-        draw_rectangle_lines(
-            start.0.min(mouse.0),
-            start.1.min(mouse.1),
-            dx.abs(),
-            dy.abs(),
-            1.0,
-            WHITE,
-        );
     }
 }

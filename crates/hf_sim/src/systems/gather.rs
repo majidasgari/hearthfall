@@ -44,6 +44,11 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
                 && entity.unit.as_ref().is_some_and(|unit| {
                     matches!(unit.order, Order::Gather { .. }) && unit.garrisoned.is_none()
                 })
+                && !world.data.unit(entity.def).is_some_and(|def| {
+                    def.special
+                        .iter()
+                        .any(|s| s == "trade" || s == "carry_relic")
+                })
         })
         .map(|entity| entity.id)
         .collect();

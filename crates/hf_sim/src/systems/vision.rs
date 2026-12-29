@@ -4,6 +4,7 @@
 //! (seen right now). Every entity owned by the player reveals the Chebyshev
 //! square of its sight around its tile; sight 0 reveals nothing.
 
+use hf_core::{DefId, PlayerId};
 use hf_data::Stat;
 
 use crate::entity::Entity;
@@ -19,17 +20,29 @@ pub fn run(world: &mut World) {
     let width = usize::from(world.map.width());
     let height = usize::from(world.map.height());
     let len = width * height;
-    for index in 0..world.players.len() {
-        if !world.players[index].active {
-            continue;
-        }
-        let me = world.players[index].id;
+    let cartography = world.data.tech_key("cartography");
+    let active: Vec<(usize, PlayerId)> = world
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| player.active)
+        .map(|(index, player)| (index, player.id))
+        .collect();
+    for &(index, me) in &active {
         // Sight values are read before the vision grid is borrowed mutably.
+        // Sharing is directional: an allied source owner with `cartography`
+        // shares its sight with `me`; an ally without it does not reveal its
+        // tiles, and `me`'s own entities always reveal tiles.
         let sources: Vec<(crate::Tile, i32)> = world
             .entities
             .iter()
-            .filter(|entity| entity.owner == me)
             .filter_map(|entity| {
+                let owner = entity.owner;
+                let shares = owner == me
+                    || (world.allied(me, owner) && has_cartography(world, owner, cartography));
+                if !shares {
+                    return None;
+                }
                 let sight = sight_of(world, entity);
                 (sight > 0).then(|| (entity.pos.tile(), sight))
             })
@@ -47,6 +60,11 @@ pub fn run(world: &mut World) {
             world.reveal_owner_tiles(me, tile, sight);
         }
     }
+}
+
+/// True when `player` has finished researching `cartography` (when defined).
+fn has_cartography(world: &World, player: PlayerId, tech: Option<DefId>) -> bool {
+    tech.is_some_and(|def| world.has_tech(player, def))
 }
 
 /// Sight radius of `entity`, in tiles.

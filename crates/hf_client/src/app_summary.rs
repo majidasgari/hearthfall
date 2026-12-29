@@ -77,6 +77,10 @@ impl App {
             Demo::Naval => Some(crate::app_naval::naval_summary(
                 self.session.as_ref()?.world(),
             )),
+            Demo::Support => Some(crate::app_support::support_summary(
+                self.session.as_ref()?.world(),
+                self.support.converted,
+            )),
             _ => None,
         }
     }

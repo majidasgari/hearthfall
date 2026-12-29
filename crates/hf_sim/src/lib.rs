@@ -6,6 +6,7 @@ mod apply_build;
 mod apply_combat;
 mod apply_naval;
 mod apply_research;
+mod apply_support;
 pub mod checksum;
 pub mod command;
 pub mod entity;
@@ -20,6 +21,7 @@ pub mod systems;
 pub mod world;
 pub mod world_build;
 mod world_combat;
+mod world_relic;
 mod world_vision;
 
 pub use apply::apply_command;

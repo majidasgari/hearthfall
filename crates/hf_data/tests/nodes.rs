@@ -44,10 +44,10 @@ macro_rules! assert_error {
 }
 
 #[test]
-fn eleven_nodes_load_with_tabled_values() {
+fn twelve_nodes_load_with_tabled_values() {
     let data = load();
-    assert_eq!(data.node_count(), 11);
-    assert_eq!(data.nodes().count(), 11);
+    assert_eq!(data.node_count(), 12);
+    assert_eq!(data.nodes().count(), 12);
     let expected = [
         (
             "berry_bush",
@@ -92,6 +92,7 @@ fn eleven_nodes_load_with_tabled_values() {
         ("tree", "Tree", Resource::Timber, 100_000, 19, true, 0),
         ("gold", "Gold", Resource::Gold, 800_000, 18, true, 0),
         ("stone", "Stone", Resource::Stone, 350_000, 17, true, 0),
+        ("relic", "Relic", Resource::Gold, 0, 1, false, 0),
     ];
     for (index, (key, name, yields, amount_milli, rate_per_tick, blocks, speed)) in
         expected.into_iter().enumerate()

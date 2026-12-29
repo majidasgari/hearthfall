@@ -103,3 +103,12 @@ amount = 350
 rate = 340
 blocks = true
 speed = 0
+
+[[node]]
+id = "relic"
+name = "Relic"
+yields = "gold"
+amount = 0
+rate = 20
+blocks = false
+speed = 0

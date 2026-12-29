@@ -151,8 +151,11 @@ fn unit_info(world: &World, id: EntityId) -> Option<UnitInfo> {
         return None;
     }
     let def = world.data.unit(entity.def)?;
-    let sight =
+    let mut sight =
         i64::from(world.unit_stat(entity.owner, def, Stat::SightTiles)).saturating_mul(SIGHT_SCALE);
+    if def.special.iter().any(|special| special == "convert") {
+        sight = sight.max(i64::from(def.range).saturating_mul(SIGHT_SCALE));
+    }
     Some(UnitInfo {
         owner: entity.owner,
         pos: entity.pos,
@@ -222,7 +225,8 @@ fn acquire(world: &World, me: EntityId, info: &UnitInfo) -> Option<EntityId> {
         .entities
         .get(me)
         .and_then(|entity| world.data.unit(entity.def))?;
-    if world.unit_stat(info.owner, def, Stat::Attack) <= 0 {
+    let convert = def.special.iter().any(|special| special == "convert");
+    if !convert && world.unit_stat(info.owner, def, Stat::Attack) <= 0 {
         return None;
     }
     let mut best: Option<(u8, i64, EntityId)> = None;
@@ -235,6 +239,9 @@ fn acquire(world: &World, me: EntityId, info: &UnitInfo) -> Option<EntityId> {
             .as_ref()
             .is_some_and(|unit| unit.garrisoned.is_some())
         {
+            continue;
+        }
+        if convert && (entity.unit.is_none() || entity.resource.is_some()) {
             continue;
         }
         let distance = info.pos.dist(entity.pos);

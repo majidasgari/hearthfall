@@ -45,6 +45,10 @@ pub fn attack_command(
         unit.gather = None;
         unit.wait_ticks = 0;
         unit.repaths = 0;
+        unit.convert_progress = 0;
+        unit.trade_home = None;
+        unit.trade_far = None;
+        unit.trade_leg = 0;
         changed = true;
     }
     changed
@@ -81,6 +85,10 @@ pub fn attack_move_command(
         unit.gather = None;
         unit.wait_ticks = 0;
         unit.repaths = 0;
+        unit.convert_progress = 0;
+        unit.trade_home = None;
+        unit.trade_far = None;
+        unit.trade_leg = 0;
         changed = true;
     }
     changed

@@ -1,5 +1,5 @@
 ## Current task
-13.1–13.4 (phase 14) — review fixes round 14d implemented; ready for review
+14.1–14.5 (phase 15) — review fixes round 1 applied; check green; ready for review
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -64,6 +64,12 @@
 - 13.1–13.4 — phase 14 review fixes (round 2): tusker kills eject ferry passengers before removal — hermes
 - 13.1–13.4 — phase 14 review fixes (round 3): `shore_only` spawn point returns None without ring water — hermes
 - 13.1–13.4 — phase 14 review fixes (round 14d): water footprints block from spawn, centralized gather eligibility, data-driven fish-trap amount — hermes
+- 14.1 — chaplains: heal 2 HP/s within 4 tiles, conversion 4–10 s at range 8 with 60 s faith cooldown, immunities/research and `--demo support` — hermes
+- 14.2 — relics: `spawn_relic`, chaplain pickup, Abbey deposit, +25 thousandths gold/tick per relic, lost when Abbey dies — hermes
+- 14.3 — market buy/sell with global prices and tribute with 30% tax — hermes
+- 14.4 — trade wagon/barge shuttling between own/allied markets and harbors for distance-scaled gold — hermes
+- 14.5 — diplomacy matrix, `relation`/`allied`/`hostile`, `SetDiplomacy`, cartography shared ally vision — hermes
+- 14.1–14.5 — phase 15 review fixes (round 1): relic rejected by gather eligibility, conversion rejects non-unit/building targets, directional cartography vision — hermes
 
 ## Blocked
 
@@ -112,3 +118,5 @@ cargo test -p hf_sim --test gate --test garrison --test tower --test siege
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo siege --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase13.png
 cargo test -p hf_sim --test naval --test naval_combat
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo naval --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase14.png
+cargo test -p hf_sim --test chaplain --test market --test trade --test diplomacy
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo support --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase15.png

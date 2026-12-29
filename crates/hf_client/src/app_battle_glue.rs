@@ -44,6 +44,9 @@ impl App {
                 SimEvent::ProjectileFired { .. } => {
                     self.battle.projectiles = self.battle.projectiles.saturating_add(1);
                 }
+                SimEvent::Converted { .. } => {
+                    self.support.converted = self.support.converted.saturating_add(1);
+                }
                 _ => {}
             }
         }

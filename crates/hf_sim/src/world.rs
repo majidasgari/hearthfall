@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::apply;
 use crate::checksum;
-use crate::command::Command;
+use crate::command::{Command, Relation};
 use crate::entity::{BuildingState, ResourceState, UnitState};
 use crate::event::SimEvent;
 use crate::map::{Map, Terrain};
@@ -20,6 +20,7 @@ use crate::path::{MoveLayer, PassGrid};
 use crate::player::Player;
 use crate::store::EntityStore;
 use crate::systems;
+use crate::systems::market::MarketState;
 use crate::systems::projectile::Projectile;
 
 /// Fixed PCG32 stream used by every world.
@@ -47,6 +48,10 @@ pub struct World {
     /// Per-tile buckets of unit ids, rebuilt by the separation pass every tick.
     #[serde(skip)]
     pub sep_grid: Vec<Vec<EntityId>>,
+    /// Global market prices in thousandths of gold per 100 units (task 14.3).
+    pub market: MarketState,
+    /// Symmetric pairwise diplomacy matrix between the eight player slots.
+    pub diplomacy: [[Relation; 8]; 8],
 }
 
 impl World {
@@ -73,6 +78,8 @@ impl World {
             projectiles: Vec::new(),
             last_pos: Vec::new(),
             sep_grid: Vec::new(),
+            market: MarketState::default(),
+            diplomacy: default_diplomacy(),
         }
     }
 
@@ -197,8 +204,12 @@ impl World {
         systems::siege::run(self);
         systems::gather::run(self, events);
         systems::naval::run(self, events);
+        systems::relic::run(self, events);
         systems::herd::run(self, events);
         systems::construct::run(self, events);
+        systems::heal::run(self, events);
+        systems::convert::run(self, events);
+        systems::trade::run(self, events);
         systems::production::run(self, events);
         systems::research::run(self, events);
         systems::tower::run(self, events);
@@ -344,6 +355,15 @@ pub(crate) fn building_origin(def: &BuildingDef, pos: Pos) -> Option<Tile> {
         x: u16::try_from(x).ok()?,
         y: u16::try_from(y).ok()?,
     })
+}
+
+/// Default diplomacy: every player hostile to every other, allied with itself.
+fn default_diplomacy() -> [[Relation; 8]; 8] {
+    let mut matrix = [[Relation::Enemy; 8]; 8];
+    for (index, row) in matrix.iter_mut().enumerate() {
+        row[index] = Relation::Ally;
+    }
+    matrix
 }
 
 /// The embedded default definitions, loaded once and cloned per world.

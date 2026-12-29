@@ -5,26 +5,55 @@ use hf_core::{EntityId, PlayerId};
 use crate::world::World;
 
 impl World {
-    /// True when `a` and `b` are enemies.
+    /// Current diplomatic relation between `a` and `b` (task 14.5).
     ///
-    /// Until diplomacy arrives (phase 15) every player is hostile to every other
-    /// player and never to itself; nature (the resource owner) is treated like any
-    /// other owner so explicit attack commands can reach animals and nodes.
-    pub fn hostile(&self, a: PlayerId, b: PlayerId) -> bool {
-        a != b
+    /// Players outside the eight slots (including nature) are hostile to every
+    /// other owner and allied only with themselves.
+    pub fn relation(&self, a: PlayerId, b: PlayerId) -> crate::command::Relation {
+        use crate::command::Relation;
+        if a == b {
+            return Relation::Ally;
+        }
+        let (Some(pa), Some(pb)) = (self.player(a), self.player(b)) else {
+            return Relation::Enemy;
+        };
+        if !pa.active || !pb.active {
+            return Relation::Enemy;
+        }
+        self.diplomacy[usize::from(a.0)][usize::from(b.0)]
     }
 
-    /// True when `a` and `b` are on the same team (task 12.1).
+    /// True when `a` and `b` are enemies (task 14.5).
     ///
-    /// A player is always allied with itself. Full diplomacy arrives in phase 15;
-    /// until then the `Player.team` field is the only alliance source, and it
-    /// defaults to each player's own slot index.
+    /// Nature and other non-player owners are hostile to different owners so
+    /// explicit attack commands can reach animals and nodes. Players on the
+    /// same team are always allied for compatibility with team setup.
+    pub fn hostile(&self, a: PlayerId, b: PlayerId) -> bool {
+        if a == b {
+            return false;
+        }
+        if self.allied(a, b) {
+            return false;
+        }
+        if self.player(a).is_none() || self.player(b).is_none() {
+            return true;
+        }
+        self.relation(a, b) == crate::command::Relation::Enemy
+    }
+
+    /// True when `a` and `b` are allied (same owner, `Ally` relation or team).
     pub fn allied(&self, a: PlayerId, b: PlayerId) -> bool {
         if a == b {
             return true;
         }
         match (self.player(a), self.player(b)) {
-            (Some(pa), Some(pb)) => pa.active && pb.active && pa.team == pb.team,
+            (Some(pa), Some(pb)) => {
+                if !pa.active || !pb.active {
+                    return false;
+                }
+                self.diplomacy[usize::from(a.0)][usize::from(b.0)] == crate::command::Relation::Ally
+                    || pa.team == pb.team
+            }
             _ => false,
         }
     }

@@ -25,6 +25,8 @@ pub struct Player {
     /// Fog of war over the map, row-major `y * map_width + x`: `0` unexplored,
     /// `1` explored, `2` visible. Empty until the first vision pass.
     pub vision: Vec<u8>,
+    /// Relics deposited in this player's Abbeys (task 14.2).
+    pub relics: u8,
 }
 
 impl Player {
@@ -42,6 +44,7 @@ impl Player {
             techs: Vec::new(),
             pop_limit: 200,
             vision: Vec::new(),
+            relics: 0,
         }
     }
 }

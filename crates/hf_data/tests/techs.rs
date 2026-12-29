@@ -77,8 +77,8 @@ fn default_data_has_forty_four_ordered_techs() {
     let data = load();
     assert_eq!(data.tech_count(), 44);
     assert_eq!(data.techs().count(), 44);
-    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 74);
-    assert_eq!(data.tech_key("era_4").unwrap().0, 117);
+    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 75);
+    assert_eq!(data.tech_key("era_4").unwrap().0, 118);
 }
 
 #[test]

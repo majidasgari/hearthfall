@@ -12,6 +12,7 @@ mod app_net;
 mod app_select;
 mod app_siege;
 mod app_summary;
+mod app_support;
 mod app_tech;
 pub mod assets;
 pub mod audio;

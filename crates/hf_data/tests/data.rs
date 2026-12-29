@@ -52,17 +52,17 @@ fn default_data_has_expected_counts() {
     let data = load();
     assert_eq!(
         (data.unit_count(), data.building_count(), data.node_count()),
-        (38, 25, 11)
+        (38, 25, 12)
     );
     assert_eq!(data.units().count(), 38);
     assert_eq!(data.buildings().count(), 25);
-    assert_eq!(data.nodes().count(), 11);
+    assert_eq!(data.nodes().count(), 12);
     assert_eq!((data.tech_count(), data.techs().count()), (44, 44));
 }
 #[test]
 fn def_ids_follow_file_order() {
     let data = load();
-    assert_eq!(data.defs.len(), 118);
+    assert_eq!(data.defs.len(), 119);
     for (index, def) in data.defs.iter().enumerate() {
         let id = match def {
             Def::Unit(unit) => unit.def_id,
@@ -75,7 +75,7 @@ fn def_ids_follow_file_order() {
     assert!(data.unit_key("settler").unwrap().0 < 38);
     assert!(data.building_key("hall").unwrap().0 >= 38);
     assert_eq!(data.node_key("berry_bush").unwrap().0, 63);
-    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 74);
+    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 75);
 }
 #[test]
 fn spec_spot_checks() {

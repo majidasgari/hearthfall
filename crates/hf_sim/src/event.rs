@@ -42,6 +42,18 @@ pub enum SimEvent {
         player: PlayerId,
         def: DefId,
     },
+    /// A unit or building changed owner through conversion (task 14.1).
+    Converted {
+        target: EntityId,
+        by: EntityId,
+    },
+    /// Resource tribute sent between players (task 14.3).
+    Tribute {
+        from: PlayerId,
+        to: PlayerId,
+        res: hf_core::Resource,
+        amount: i64,
+    },
 }
 
 #[cfg(test)]
@@ -79,6 +91,13 @@ mod tests {
             SimEvent::ResearchDone {
                 player: PlayerId(4),
                 def: DefId(42),
+            },
+            SimEvent::Converted { target, by },
+            SimEvent::Tribute {
+                from: PlayerId(1),
+                to: PlayerId(2),
+                res: hf_core::Resource::Gold,
+                amount: 500,
             },
         ];
         for event in &events {

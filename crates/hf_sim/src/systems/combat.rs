@@ -138,6 +138,9 @@ fn process_unit(
     let Some(def) = world.data.unit(entity.def) else {
         return;
     };
+    if has_special(def, "convert") {
+        return;
+    }
     let range = def.range;
     let min_range = def.min_range;
     let splash = has_special(def, "splash");
