@@ -9,6 +9,8 @@ use crate::entity::{Entity, Route};
 use crate::event::SimEvent;
 use crate::world::World;
 
+use super::contact;
+
 /// A goat is claimed by the nearest real unit within this many tiles.
 const GOAT_CLAIM_TILES: i32 = 3;
 /// Another player's unit within this many tiles steals a goat's claim.
@@ -23,12 +25,8 @@ const ELK_FLEE_TILES: i32 = 3;
 const ELK_FLEE_STEP: i32 = 4_000;
 /// A tusker chases a real unit within this many tiles.
 const TUSKER_CHASE_TILES: i32 = 2;
-/// A tusker bites a real unit within this many tiles.
-const TUSKER_BITE_TILES: i32 = 1;
 /// Damage dealt by one tusker bite.
 const TUSKER_BITE_DAMAGE: i32 = 4;
-/// Length of one tusker bite window in ticks.
-const TUSKER_BITE_TICKS: u32 = 40;
 /// Elk carcass decay added to the accumulator every tick.
 const ELK_DECAY_PER_TICK: i64 = 250;
 /// Accumulator units per thousandth of decay (20 ticks per second).
@@ -53,6 +51,7 @@ struct UnitSnapshot {
 
 /// Runs one tick of animal herding, hunting and carcass decay.
 pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
+    contact::prune(world);
     let animal_ids: Vec<EntityId> = world
         .entities
         .iter()
@@ -158,7 +157,8 @@ fn run_elk(world: &mut World, id: EntityId) {
     flee(world, id, dest);
 }
 
-/// A tusker chases the nearest real unit within two tiles and bites every 40 ticks.
+/// A tusker chases the nearest real unit within two tiles and bites every unit
+/// in contact whose own 40-tick contact timer is due.
 fn run_tusker(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
     let Some(pos) = world.entities.get(id).map(|entity| entity.pos) else {
         return;
@@ -167,24 +167,33 @@ fn run_tusker(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
         Some(unit) => follow(world, id, unit.pos),
         None => stop(world, id),
     }
-    if world.tick % TUSKER_BITE_TICKS != TUSKER_BITE_TICKS - 1 {
-        return;
-    }
     // A unit gathering from this tusker takes its own retaliation damage in the
     // gather system; skip it here so it is not hurt twice in the same tick.
-    let Some(victim) = nearest_unit(world, pos, TUSKER_BITE_TILES, |unit| !gathers(unit, id))
-    else {
-        return;
-    };
-    let killed = match world.entities.get_mut(victim.id) {
-        Some(entity) if entity.unit.is_some() => {
-            entity.hp = entity.hp.saturating_sub(TUSKER_BITE_DAMAGE);
-            entity.hp <= 0
+    let victims: Vec<EntityId> = world
+        .entities
+        .iter()
+        .filter(|entity| {
+            entity.unit.is_some()
+                && world.data.unit(entity.def).is_some()
+                && !gathers(entity, id)
+                && pos.chebyshev_tiles(entity.pos) <= contact::CONTACT_TILES
+        })
+        .map(|entity| entity.id)
+        .collect();
+    for victim in victims {
+        if !contact::strike(world, id, victim) {
+            continue;
         }
-        _ => false,
-    };
-    if killed && world.entities.remove(victim.id).is_some() {
-        events.push(SimEvent::Died { id: victim.id });
+        let killed = match world.entities.get_mut(victim) {
+            Some(entity) if entity.unit.is_some() => {
+                entity.hp = entity.hp.saturating_sub(TUSKER_BITE_DAMAGE);
+                entity.hp <= 0
+            }
+            _ => false,
+        };
+        if killed && world.entities.remove(victim).is_some() {
+            events.push(SimEvent::Died { id: victim });
+        }
     }
 }
 

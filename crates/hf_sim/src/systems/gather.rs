@@ -10,10 +10,12 @@ use crate::entity::{GatherPhase, Order, ResourceState, Route, UnitState};
 use crate::event::SimEvent;
 use crate::world::World;
 
+use super::contact;
+
 #[path = "gather_helpers.rs"]
 mod helpers;
 
-use helpers::{TargetInfo, nearest_dropoff, nearest_same_node, target_info};
+use helpers::{TargetInfo, kill_animal, nearest_dropoff, nearest_same_node, target_info};
 
 /// Maximum resource carried before a trip to a drop-off, in thousandths.
 pub const CARRY_CAP: i64 = 10_000;
@@ -24,10 +26,6 @@ pub const NODE_REACH_TILES: i32 = 1;
 
 /// Timber paid by the field owner to reseed an emptied field.
 const FIELD_RESEED_COST: i64 = 70_000;
-/// Contact window length for a tusker strike.
-const TUSKER_PERIOD: u32 = 40;
-/// Tick offset inside the window on which the strike lands.
-const TUSKER_STRIKE_TICK: u32 = 39;
 /// Damage a tusker deals to the unit per strike.
 const TUSKER_DAMAGE: i32 = 4;
 /// Squared drop-off reach, to compare against squared footprint distances.
@@ -35,6 +33,7 @@ const DROP_REACH_SQ: i64 = (DROP_REACH as i64) * (DROP_REACH as i64);
 
 /// Runs one tick of gathering for all gather-ordered units in slot order.
 pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
+    contact::prune(world);
     let data = &world.data;
     let ids: Vec<EntityId> = world
         .entities
@@ -122,12 +121,7 @@ fn contact_live_animal(
     }
     match target.key.as_str() {
         "goat" | "elk" => {
-            if let Some(entity) = world.entities.get_mut(context.target) {
-                entity.hp = 0;
-                if let Some(resource) = entity.resource.as_mut() {
-                    resource.animal = false;
-                }
-            }
+            kill_animal(world, context.target);
             events.push(SimEvent::Died { id: context.target });
             true
         }
@@ -140,8 +134,8 @@ fn contact_live_animal(
     }
 }
 
-/// A tusker within reach: every 40th tick it takes the unit's attack and deals 4
-/// damage back. Returns `true` only when the tusker died on this tick.
+/// A tusker within reach: every 40th tick of contact it takes the unit's attack
+/// and deals 4 damage back. Returns `true` only when the tusker died on this tick.
 fn fight_tusker(
     world: &mut World,
     id: EntityId,
@@ -149,7 +143,7 @@ fn fight_tusker(
     target: &TargetInfo,
     events: &mut Vec<SimEvent>,
 ) -> bool {
-    if world.tick % TUSKER_PERIOD == TUSKER_STRIKE_TICK {
+    if contact::strike(world, context.target, id) {
         let attack = world
             .data
             .unit(context.unit_def)
@@ -157,13 +151,10 @@ fn fight_tusker(
         let mut target_died = false;
         if let Some(entity) = world.entities.get_mut(context.target) {
             entity.hp -= attack;
-            if entity.hp <= 0 {
-                entity.hp = 0;
-                if let Some(resource) = entity.resource.as_mut() {
-                    resource.animal = false;
-                }
-                target_died = true;
-            }
+            target_died = entity.hp <= 0;
+        }
+        if target_died {
+            kill_animal(world, context.target);
         }
         let mut unit_died = false;
         if let Some(entity) = world.entities.get_mut(id) {
@@ -289,23 +280,18 @@ fn deliver(world: &mut World, id: EntityId, context: &Context, node_pos: Pos) {
         if let Some(player) = world.players.get_mut(context.owner.index()) {
             player.resources[res.index()] += carrying;
         }
-        if let Some(unit) = unit_mut(world, id) {
-            unit.dest = node_pos;
-            unit.moving = true;
-            unit.route = Route::None;
-            unit.path.clear();
-            if let Some(gather) = unit.gather.as_mut() {
-                gather.carrying = 0;
-                gather.phase = GatherPhase::BackToNode;
-            }
+        set_destination(world, id, node_pos, true);
+        if let Some(gather) = unit_mut(world, id).and_then(|unit| unit.gather.as_mut()) {
+            gather.carrying = 0;
+            gather.phase = GatherPhase::BackToNode;
         }
-    } else if let Some(unit) = unit_mut(world, id)
-        && !unit.moving
+    } else if world
+        .entities
+        .get(id)
+        .and_then(|entity| entity.unit.as_ref())
+        .is_some_and(|unit| !unit.moving)
     {
-        unit.dest = building_pos;
-        unit.moving = true;
-        unit.route = Route::None;
-        unit.path.clear();
+        set_destination(world, id, building_pos, true);
     }
 }
 
@@ -332,10 +318,15 @@ fn retarget(world: &mut World, id: EntityId, new_target: EntityId) {
     }
 }
 
-/// Sets a unit's destination and moving flag, leaving routing to the planner.
+/// Sets a unit's destination and moving flag, resetting stale routing whenever
+/// the destination changes so the planner routes to the new goal.
 fn set_destination(world: &mut World, id: EntityId, dest: Pos, moving: bool) {
     if let Some(unit) = unit_mut(world, id) {
-        unit.dest = dest;
+        if unit.dest != dest {
+            unit.dest = dest;
+            unit.route = Route::None;
+            unit.path.clear();
+        }
         unit.moving = moving;
     }
 }

@@ -3,6 +3,7 @@
 
 use hf_core::{EntityId, PlayerId, Pos, Resource};
 
+use crate::entity::Route;
 use crate::world::World;
 
 /// Chebyshev tile radius searched for a replacement node of the same key.
@@ -28,6 +29,23 @@ pub(super) fn target_info(world: &World, target: EntityId) -> Option<TargetInfo>
         rate: i64::from(def.rate_per_tick),
         live: resource.animal,
     })
+}
+
+/// Turns an animal into a stationary carcass: zero hp, no longer an animal and
+/// no leftover movement intent or routing.
+pub(super) fn kill_animal(world: &mut World, id: EntityId) {
+    let Some(entity) = world.entities.get_mut(id) else {
+        return;
+    };
+    entity.hp = 0;
+    if let Some(resource) = entity.resource.as_mut() {
+        resource.animal = false;
+    }
+    if let Some(unit) = entity.unit.as_mut() {
+        unit.moving = false;
+        unit.route = Route::None;
+        unit.path.clear();
+    }
 }
 
 /// Nearest entity carrying a resource with `key` within eight tiles of the unit.
@@ -106,5 +124,5 @@ fn footprint_dist_sq(pos: Pos, building_pos: Pos, w: u8, h: u8) -> i64 {
     let y1 = (origin_y + h) * 1000;
     let dx = (x0 - px).max(0).max(px - x1);
     let dy = (y0 - py).max(0).max(py - y1);
-    dx * dx + dy * dy
+    dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
 }

@@ -303,12 +303,26 @@ fn speed_of_reads_units_animals_and_returns_zero_otherwise() {
         .expect("settler spawns");
     assert_eq!(world.speed_of(settler), 900);
 
+    let mut elk_id = None;
     for (key, speed) in [("goat", 900), ("elk", 1000), ("tusker", 800)] {
         let id = world
             .spawn_resource(node_key(&world, key), tile(5, 5))
             .expect("animal spawns");
         assert_eq!(world.speed_of(id), speed, "{key}");
+        if key == "elk" {
+            elk_id = Some(id);
+        }
     }
+    let elk_id = elk_id.expect("the elk spawned");
+    world
+        .entities
+        .get_mut(elk_id)
+        .expect("elk is alive")
+        .resource
+        .as_mut()
+        .expect("elk resource")
+        .animal = false;
+    assert_eq!(world.speed_of(elk_id), 0, "a carcass has no speed");
     for key in ["tree", "berry_bush", "gold", "stone"] {
         let id = world
             .spawn_resource(node_key(&world, key), tile(6, 6))

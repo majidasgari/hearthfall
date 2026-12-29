@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use hf_core::{DefId, EntityId, Pos, Tile};
+use hf_core::{EntityId, Pos, Tile};
 
-use crate::entity::{Order, Route};
+use crate::entity::{Entity, Order, Route};
 use crate::path::flowfield::{FLOW_MIN_GROUP, compute};
 use crate::path::queue::{NODE_BUDGET_PER_TICK, PathRequest};
 use crate::path::{MoveLayer, layer_for};
@@ -37,7 +37,7 @@ pub fn plan(world: &mut World) {
         if !unit.moving {
             continue;
         }
-        let Some(layer) = walker_layer(world, entity.def) else {
+        let Some(layer) = walker_layer(world, entity) else {
             continue;
         };
         let goal = unit.dest.tile();
@@ -141,7 +141,7 @@ fn ensure_flow_routes(world: &mut World) {
         let Route::Flow(goal) = unit.route else {
             continue;
         };
-        let Some(layer) = walker_layer(world, entity.def) else {
+        let Some(layer) = walker_layer(world, entity) else {
             continue;
         };
         let key = (goal, layer);
@@ -161,11 +161,20 @@ fn ensure_flow_routes(world: &mut World) {
 }
 
 /// Movement layer of an entity that can walk: real units by their tags/specials,
-/// animal resource nodes on land, everything else cannot move.
-pub(super) fn walker_layer(world: &World, def: DefId) -> Option<MoveLayer> {
-    if let Some(unit) = world.data.unit(def) {
+/// live animal resource nodes on land, everything else (including carcasses)
+/// cannot move.
+pub(super) fn walker_layer(world: &World, entity: &Entity) -> Option<MoveLayer> {
+    if let Some(unit) = world.data.unit(entity.def) {
         Some(layer_for(unit))
-    } else if world.data.node(def).is_some_and(|node| node.is_animal()) {
+    } else if entity
+        .resource
+        .as_ref()
+        .is_some_and(|resource| resource.animal)
+        && world
+            .data
+            .node(entity.def)
+            .is_some_and(|node| node.is_animal())
+    {
         Some(MoveLayer::Land)
     } else {
         None

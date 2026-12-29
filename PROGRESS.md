@@ -25,6 +25,7 @@
 - 6.2 — gather and drop-off cycle, one-worker fields, HUD gatherer counts — hermes
 - 6.3 — field buildings with 200 food and 70-timber auto-reseed — hermes
 - 6.4 — goat herding/claims, elk flee and carcass decay, tusker chase and bite — hermes
+- 6.1–6.4 — phase 07b review fixes: stationary carcasses, gather route reset on dest change, per-pair 40-tick tusker contact counters, saturating footprint distance, hunt and economy tests — hermes
 
 ## Blocked
 
@@ -45,5 +46,6 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo pathi
 cargo test -p hf_sim --test gather
 cargo test -p hf_sim --test herd
 cargo test -p hf_sim --test apply_gather
+cargo test -p hf_sim --test hunt
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo economy --frames 900 --fixed-dt 50 --screenshot docs/screenshots/phase07.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo economy

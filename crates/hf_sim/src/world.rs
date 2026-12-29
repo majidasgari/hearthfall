@@ -37,6 +37,8 @@ pub struct World {
     pub path_queue: PathQueue,
     /// Flow field cache: `(goal, layer as u8, field)`, newest last, at most 8 entries.
     pub flows: Vec<(Tile, u8, FlowField)>,
+    /// Tusker contact counters: `(tusker, unit, contact ticks since last strike)`.
+    pub tusk_contacts: Vec<(EntityId, EntityId, u16)>,
     /// Per-tile buckets of unit ids, rebuilt by the separation pass every tick.
     #[serde(skip)]
     pub sep_grid: Vec<Vec<EntityId>>,
@@ -62,6 +64,7 @@ impl World {
             data,
             path_queue: PathQueue::default(),
             flows: Vec::new(),
+            tusk_contacts: Vec::new(),
             sep_grid: Vec::new(),
         }
     }
@@ -197,7 +200,7 @@ impl World {
     /// Movement speed of `entity` in position units per second.
     ///
     /// Units use their unit definition; live animal nodes use their node
-    /// definition; buildings, plain nodes and stale ids move at 0.
+    /// definition; buildings, plain nodes, carcasses and stale ids move at 0.
     pub fn speed_of(&self, entity: EntityId) -> i32 {
         let Some(entity) = self.entities.get(entity) else {
             return 0;
@@ -206,7 +209,15 @@ impl World {
             return unit.speed;
         }
         match self.data.node(entity.def) {
-            Some(node) if node.is_animal() => node.speed,
+            Some(node)
+                if node.is_animal()
+                    && entity
+                        .resource
+                        .as_ref()
+                        .is_some_and(|resource| resource.animal) =>
+            {
+                node.speed
+            }
             _ => 0,
         }
     }

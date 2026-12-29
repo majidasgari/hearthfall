@@ -129,7 +129,8 @@ fn economy_script_queues_five_gather_groups_and_sets_one_field_worker() {
         "only one of the three field workers gets the order"
     );
 
-    let summary = app.summary().expect("economy summary line");
-    assert!(summary.starts_with("demo economy: food "), "{summary}");
-    assert!(summary.ends_with("gatherers 5/2/2/1"), "{summary}");
+    assert_eq!(
+        app.summary().as_deref(),
+        Some("demo economy: food 200 timber 200 gold 100 stone 200 gatherers 5/2/2/1")
+    );
 }

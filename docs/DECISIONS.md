@@ -157,3 +157,24 @@
   atlas `gather` animation; `render/objects.rs` draws finished building frames and coloured node/animal
   markers so the economy screenshot shows the nodes and buildings (nodes had no atlas frames). New
   integration tests: `hf_sim/tests/apply_gather.rs` and `hf_client/tests/app_economy.rs`.
+- 2026-12-29 — tasks 6.1–6.4 (phase 07b fixes) — tusker contact timing uses a per-pair counter
+  `World::tusk_contacts: Vec<(tusker, unit, ticks)>` (serialized, insertion order deterministic). A
+  dedicated `systems::contact` pass prunes pairs that are gone or more than one tile apart at the start
+  of gather and herd, and `contact::strike` advances one pair by a tick; the counter resets to 0 when it
+  reaches 40, so hits land on the 40th, 80th, 120th … contact tick. Gather's tusker fight and herd's
+  bite share the same counters; herd now bites every adjacent non-gathering unit whose own timer is due
+  instead of only the nearest one, because the counter is per pair.
+- 2026-12-29 — tasks 6.1–6.4 (phase 07b fixes) — killing an animal (goat/elk in gather, tusker in the
+  gather fight) goes through `gather_helpers::kill_animal`, which sets hp 0, `resource.animal = false`,
+  `unit.moving = false`, `route = Route::None` and clears `path`. `movement::walker_layer` now takes the
+  entity and only accepts a node as a walker while `resource.animal` is true; `World::speed_of` returns
+  0 for a carcass. Separation already visits only entities with a `UnitDef`, so node entities (live
+  animals and carcasses) never take part in it and no extra filter was needed there.
+- 2026-12-29 — tasks 6.1–6.4 (phase 07b fixes) — `gather::set_destination` resets `route`/`path`
+  whenever `dest` changes; `deliver` now uses it for both the drop-off walk and the return-to-node walk.
+  The cliff-chase test asserts, every tick, that a `Route::Path` ends on the current `dest` tile and a
+  `Route::Pending(goal)` names the current `dest` tile, which fails on the pre-fix stale route.
+- 2026-12-29 — tasks 6.1–6.4 (phase 07b fixes) — `gather_helpers::footprint_dist_sq` uses
+  `saturating_mul`/`saturating_add` like `Pos::dist_sq`. New integration tests live in
+  `hf_sim/tests/hunt.rs`; `hf_client/tests/app_economy.rs` now asserts the exact economy summary line
+  `demo economy: food 200 timber 200 gold 100 stone 200 gatherers 5/2/2/1` after tick 9.

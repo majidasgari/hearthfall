@@ -24,7 +24,7 @@ pub(super) fn active_flows(world: &World) -> Vec<(Tile, u8, FlowField)> {
         let Route::Flow(goal) = unit.route else {
             continue;
         };
-        let Some(layer) = super::walker_layer(world, entity.def) else {
+        let Some(layer) = super::walker_layer(world, entity) else {
             continue;
         };
         let key = layer.as_u8();
@@ -69,7 +69,7 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
     if !unit.moving {
         return;
     }
-    let Some(layer) = super::walker_layer(world, entity.def) else {
+    let Some(layer) = super::walker_layer(world, entity) else {
         return;
     };
     let mut remaining = i64::from((world.speed_of(id) / 20).max(0));
