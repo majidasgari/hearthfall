@@ -4,11 +4,13 @@
 pub mod apply;
 mod apply_build;
 mod apply_combat;
+mod apply_naval;
 mod apply_research;
 pub mod checksum;
 pub mod command;
 pub mod entity;
 pub mod event;
+mod gather_rules;
 pub mod map;
 pub mod mods;
 pub mod path;

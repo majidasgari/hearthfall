@@ -190,6 +190,14 @@ struct UnitDraw<'a> {
     def_hp: i32,
 }
 
+/// True when a unit is embarked or garrisoned and must not be rendered.
+fn unit_hidden(entity: &Entity) -> bool {
+    entity
+        .unit
+        .as_ref()
+        .is_some_and(|unit| unit.garrisoned.is_some())
+}
+
 /// Per-frame inputs for [`draw_units`] besides the world.
 pub struct UnitFrame<'a> {
     /// Local player: only entities visible to this player are drawn.
@@ -208,7 +216,7 @@ pub fn draw_units(world: &World, view: &UnitFrame<'_>) {
     let alpha = view.positions.alpha();
     let mut draws: Vec<UnitDraw<'_>> = Vec::new();
     for entity in world.entities.iter() {
-        if !fog::entity_visible(world, view.me, entity.id) {
+        if !fog::entity_visible(world, view.me, entity.id) || unit_hidden(entity) {
             continue;
         }
         let Some(unit) = entity.unit.as_ref() else {

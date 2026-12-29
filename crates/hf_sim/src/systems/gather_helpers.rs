@@ -3,11 +3,13 @@
 
 use hf_core::{EntityId, PlayerId, Pos, Resource};
 
-use crate::entity::Route;
+use crate::entity::{GatherPhase, Route};
 use crate::world::World;
 
 /// Chebyshev tile radius searched for a replacement node of the same key.
 const RETARGET_TILES: i32 = 8;
+/// Timber paid by the field owner to reseed an emptied field.
+const FIELD_RESEED_COST: i64 = 70_000;
 
 /// Snapshot of a target node, used to run one unit's tick.
 pub(super) struct TargetInfo {
@@ -108,6 +110,32 @@ pub(super) fn nearest_dropoff(
         }
     }
     best.map(|(dist_sq, id, pos)| (id, pos, dist_sq))
+}
+
+/// Starts the trip to a drop-off building from a full load.
+pub(super) fn start_dropoff(world: &mut World, id: EntityId, building_pos: Pos) {
+    if let Some(unit) = world.entities.get_mut(id).and_then(|e| e.unit.as_mut()) {
+        unit.dest = building_pos;
+        unit.moving = true;
+        unit.route = Route::None;
+        unit.path.clear();
+        if let Some(gather) = unit.gather.as_mut() {
+            gather.phase = GatherPhase::ToDropoff;
+        }
+    }
+}
+
+/// Deducts the field reseed cost from `payer`'s timber; `false` if unaffordable.
+pub(super) fn pay_field_reseed(world: &mut World, payer: PlayerId) -> bool {
+    let Some(player) = world.players.get_mut(payer.index()) else {
+        return false;
+    };
+    let timber = Resource::Timber.index();
+    if player.resources[timber] < FIELD_RESEED_COST {
+        return false;
+    }
+    player.resources[timber] -= FIELD_RESEED_COST;
+    true
 }
 
 /// Squared Euclidean distance from `pos` to a building's footprint rectangle.

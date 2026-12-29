@@ -52,6 +52,13 @@ fn resolve_target(world: &World, owner: PlayerId, target: EntityId) -> Option<(P
     if entity.hp <= 0 || !world.hostile(owner, entity.owner) {
         return None;
     }
+    if entity
+        .unit
+        .as_ref()
+        .is_some_and(|unit| unit.garrisoned.is_some())
+    {
+        return None;
+    }
     let radius = if entity.unit.is_some() {
         300
     } else if let Some(building) = world.data.building(entity.def) {
@@ -151,6 +158,10 @@ fn process_unit(
         clear_invalid_target(world, id, pos, order, requested.is_some());
         return;
     };
+    if base_attack <= 0 {
+        clear_invalid_target(world, id, pos, order, true);
+        return;
+    }
 
     let base_reach = if range == 0 {
         800

@@ -2,12 +2,16 @@
 
 use hf_core::consts::TICKS_PER_SECOND;
 use hf_core::{DefId, EntityId, PlayerId, Pos};
-use hf_data::UnitDef;
 use serde::{Deserialize, Serialize};
 
 use crate::entity::Entity;
 use crate::event::SimEvent;
 use crate::world::World;
+
+#[path = "projectile_naval.rs"]
+mod projectile_naval;
+
+use projectile_naval::{kind_for, trigger_powder_rafts};
 
 const TICKS_PER_SECOND_I32: i32 = TICKS_PER_SECOND as i32;
 const MIN_HIT_RADIUS: i32 = 250;
@@ -62,7 +66,7 @@ impl ProjectileKind {
             Self::Bullet => 2500,
             Self::Stone => 900,
             Self::Boulder => 700,
-            Self::Fire => 900,
+            Self::Fire => 1200,
             Self::PowderBurst => 0,
         }
     }
@@ -125,6 +129,11 @@ pub fn fire(
     let built_from_def = def.def_id;
     let accuracy_permille = def.accuracy_permille;
     let kind = kind_for(def);
+    let splash_radius = if def.key == "gun_carrack" {
+        500
+    } else {
+        kind.splash_radius()
+    };
 
     let mut aim = lead_target(world, owner, target, target_pos, attacker_pos, kind.speed());
     if world.rng.below(1000) >= u32::from(accuracy_permille) {
@@ -141,7 +150,7 @@ pub fn fire(
         attack: base_attack,
         kind,
         accuracy_permille,
-        splash_radius: kind.splash_radius(),
+        splash_radius,
         pierce: kind == ProjectileKind::Bolt,
         built_from_def,
     });
@@ -155,6 +164,7 @@ pub fn fire(
 
 /// Advances every projectile and resolves the ones that arrived.
 pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
+    trigger_powder_rafts(world, events);
     let in_flight = std::mem::take(&mut world.projectiles);
     let mut survivors = Vec::with_capacity(in_flight.len());
     for mut projectile in in_flight {
@@ -171,28 +181,15 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
     world.projectiles = survivors;
 }
 
-/// Picks the projectile kind a unit fires from its definition.
-fn kind_for(def: &UnitDef) -> ProjectileKind {
-    let has = |tag: &str| def.special.iter().any(|special| special == tag);
-    if has("self_destruct") {
-        ProjectileKind::PowderBurst
-    } else if has("splash_area") || has("friendly_fire") {
-        ProjectileKind::Boulder
-    } else if has("pierce_line") {
-        ProjectileKind::Bolt
-    } else if def.key == "great_sling" || has("deploy") {
-        ProjectileKind::Stone
-    } else if def.key == "fireship" {
-        ProjectileKind::Fire
-    } else if def.key == "gunner" || def.key == "bombard" {
-        ProjectileKind::Bullet
-    } else {
-        ProjectileKind::Arrow
-    }
-}
-
 /// True for entities a projectile may damage: real units and buildings.
 fn is_combatant(world: &World, entity: &Entity) -> bool {
+    if entity
+        .unit
+        .as_ref()
+        .is_some_and(|unit| unit.garrisoned.is_some())
+    {
+        return false;
+    }
     world.data.unit(entity.def).is_some() || world.data.building(entity.def).is_some()
 }
 
@@ -202,7 +199,7 @@ fn is_combatant(world: &World, entity: &Entity) -> bool {
 fn can_hit(world: &World, projectile: &Projectile, owner: PlayerId) -> bool {
     match projectile.kind {
         ProjectileKind::Boulder => true,
-        ProjectileKind::PowderBurst => owner != projectile.owner,
+        ProjectileKind::PowderBurst => !world.allied(projectile.owner, owner),
         _ => world.hostile(projectile.owner, owner),
     }
 }

@@ -7,6 +7,7 @@ pub mod app_battle;
 mod app_battle_glue;
 mod app_build;
 mod app_fog;
+mod app_naval;
 mod app_net;
 mod app_select;
 mod app_siege;

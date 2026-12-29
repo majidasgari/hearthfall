@@ -15,13 +15,7 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
         .map(|entity| entity.id)
         .collect();
     for id in dead {
-        let is_building = world
-            .entities
-            .get(id)
-            .is_some_and(|entity| entity.building.is_some());
-        if is_building {
-            crate::systems::garrison::eject_before_death(world, id);
-        }
+        crate::systems::garrison::eject_before_death(world, id);
         if world.entities.remove(id).is_some() {
             events.push(SimEvent::Died { id });
         }

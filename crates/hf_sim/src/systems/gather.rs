@@ -16,7 +16,10 @@ use super::contact;
 #[path = "gather_helpers.rs"]
 mod helpers;
 
-use helpers::{TargetInfo, kill_animal, nearest_dropoff, nearest_same_node, target_info};
+use helpers::{
+    TargetInfo, kill_animal, nearest_dropoff, nearest_same_node, pay_field_reseed, start_dropoff,
+    target_info,
+};
 
 /// Maximum resource carried before a trip to a drop-off, in thousandths.
 pub const CARRY_CAP: i64 = 10_000;
@@ -25,8 +28,6 @@ pub const DROP_REACH: i32 = 1_000;
 /// Chebyshev tile distance at which a unit reaches a node or animal.
 pub const NODE_REACH_TILES: i32 = 1;
 
-/// Timber paid by the field owner to reseed an emptied field.
-const FIELD_RESEED_COST: i64 = 70_000;
 /// Damage a tusker deals to the unit per strike.
 const TUSKER_DAMAGE: i32 = 4;
 /// Squared drop-off reach, to compare against squared footprint distances.
@@ -35,12 +36,11 @@ const DROP_REACH_SQ: i64 = (DROP_REACH as i64) * (DROP_REACH as i64);
 /// Runs one tick of gathering for all gather-ordered units in slot order.
 pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
     contact::prune(world);
-    let data = &world.data;
     let ids: Vec<EntityId> = world
         .entities
         .iter()
         .filter(|entity| {
-            data.unit(entity.def).is_some()
+            world.data.unit(entity.def).is_some()
                 && entity.unit.as_ref().is_some_and(|unit| {
                     matches!(unit.order, Order::Gather { .. }) && unit.garrisoned.is_none()
                 })
@@ -65,9 +65,38 @@ fn process_unit(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
         return;
     };
     let Some(target) = target_info(world, context.target) else {
+        // A fishing ship delivering a final load after its node was removed is
+        // handled by the naval fishing system later in the tick.
+        let naval_handles = world
+            .data
+            .unit(context.unit_def)
+            .is_some_and(crate::gather_rules::is_fishing_ship);
+        if !naval_handles {
+            idle_unit(world, id);
+        }
+        return;
+    };
+    let Some(unit_def) = world.data.unit(context.unit_def) else {
+        return;
+    };
+    let Some(node_def) = world
+        .entities
+        .get(context.target)
+        .and_then(|entity| entity.resource.as_ref())
+        .and_then(|resource| world.data.node(resource.node))
+    else {
         idle_unit(world, id);
         return;
     };
+    let can_gather = crate::gather_rules::can_gather(unit_def, node_def);
+    let naval_gather = crate::gather_rules::is_naval_gather(unit_def, node_def);
+    if !can_gather {
+        idle_unit(world, id);
+        return;
+    }
+    if naval_gather {
+        return;
+    }
     if target.live && !contact_live_animal(world, id, &context, &target, events) {
         return;
     }
@@ -334,32 +363,6 @@ fn set_destination(world: &mut World, id: EntityId, dest: Pos, moving: bool) {
         }
         unit.moving = moving;
     }
-}
-
-/// Starts the trip to a drop-off building from a full load.
-fn start_dropoff(world: &mut World, id: EntityId, building_pos: Pos) {
-    if let Some(unit) = unit_mut(world, id) {
-        unit.dest = building_pos;
-        unit.moving = true;
-        unit.route = Route::None;
-        unit.path.clear();
-        if let Some(gather) = unit.gather.as_mut() {
-            gather.phase = GatherPhase::ToDropoff;
-        }
-    }
-}
-
-/// Deducts the field reseed cost from `payer`'s timber; `false` if unaffordable.
-fn pay_field_reseed(world: &mut World, payer: PlayerId) -> bool {
-    let Some(player) = world.players.get_mut(payer.index()) else {
-        return false;
-    };
-    let timber = Resource::Timber.index();
-    if player.resources[timber] < FIELD_RESEED_COST {
-        return false;
-    }
-    player.resources[timber] -= FIELD_RESEED_COST;
-    true
 }
 
 fn unit_mut(world: &mut World, id: EntityId) -> Option<&mut UnitState> {

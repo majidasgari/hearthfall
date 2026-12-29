@@ -217,12 +217,25 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
         if is_field && has_other_gatherer(world, id, target) {
             continue;
         }
+        let Some((owner, def)) = world
+            .entities
+            .get(id)
+            .map(|entity| (entity.owner, entity.def))
+        else {
+            continue;
+        };
+        if owner != issuer {
+            continue;
+        }
+        let Some(unit_def) = world.data.unit(def) else {
+            continue;
+        };
+        if !crate::gather_rules::can_gather(unit_def, node_def) {
+            continue;
+        }
         let Some(entity) = world.entities.get_mut(id) else {
             continue;
         };
-        if entity.owner != issuer {
-            continue;
-        }
         let Some(unit) = entity.unit.as_mut() else {
             continue;
         };
@@ -268,6 +281,7 @@ fn delete_entity(
     if existing.owner != issuer {
         return false;
     }
+    crate::systems::garrison::eject_before_death(world, entity);
     if world.entities.remove(entity).is_none() {
         return false;
     }

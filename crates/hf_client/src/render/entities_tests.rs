@@ -136,6 +136,55 @@ fn health_fraction_is_clamped_and_guards_zero_max() {
 }
 
 #[test]
+fn garrisoned_units_are_hidden_and_others_are_not() {
+    let mut world = World::new(7);
+    let id = spawn(&mut world, PlayerId(0), Pos::new(1000, 2000));
+    let entity = world.entities.get(id).expect("live").clone();
+    assert!(!unit_hidden(&entity));
+    let building = EntityId {
+        index: 3,
+        generation: 1,
+    };
+    world
+        .entities
+        .get_mut(id)
+        .expect("live")
+        .unit
+        .as_mut()
+        .expect("unit")
+        .garrisoned = Some(building);
+    let hidden = world.entities.get(id).expect("live").clone();
+    assert!(unit_hidden(&hidden));
+}
+
+#[test]
+fn ship_draw_position_comes_from_positions_interpolation() {
+    let mut world = World::new(7);
+    let def = world.data.unit_key("war_galley").expect("war_galley def");
+    assert!(
+        world
+            .data
+            .unit(def)
+            .expect("war_galley")
+            .tags
+            .iter()
+            .any(|tag| tag == "ship")
+    );
+    let start = Pos::new(2000, 3000);
+    let id = world.spawn_unit(def, PlayerId(0), start).expect("ship spawns");
+    let entity = world.entities.get(id).expect("live").clone();
+    assert!(!unit_hidden(&entity));
+    let mut interp = Positions::default();
+    interp.snapshot(&world);
+    world.entities.get_mut(id).expect("live").pos = Pos::new(4000, 3000);
+    assert_eq!(interp.pos_of(id, &world, 0), start);
+    assert_eq!(interp.pos_of(id, &world, 255), Pos::new(4000, 3000));
+    let mid = interp.pos_of(id, &world, 128);
+    assert_eq!(mid, Pos::new(3003, 3000));
+    assert_eq!(pos_to_iso(mid.x, mid.y), pos_to_iso(3003, 3000));
+}
+
+#[test]
 fn selection_ring_is_four_arcs_on_the_ellipse() {
     let (sx, sy) = (100.0_f32, 50.0_f32);
     for (from, to) in selection_ring(sx, sy) {

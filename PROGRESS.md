@@ -1,5 +1,5 @@
 ## Current task
-12.1–12.4 (phase 13) — review round 13 fixes done; ready for review
+13.1–13.4 (phase 14) — review fixes round 14d implemented; ready for review
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -56,6 +56,14 @@
 - 12.3 — garrison, Town Bell, in-building healing and death ejection — hermes
 - 12.4 — siege: Great Sling deployment, ram notes, Boulder/Bolt behaviour tests and `--demo siege` — hermes
 - 12.1–12.4 — phase 13 review fixes (round 13): explicit-splash Bullet damage and deploy countdown under mid-deploy movement orders — hermes
+- 13.1 — water pathing and Harbor: shore-only placement on water footprints with adjacent land, water-ring spawn points — hermes
+- 13.2 — fishing: fishing skiffs gather deep fish, build 700-food fish traps, and land settlers gather shore fish — hermes
+- 13.3 — transport: ferries board up to 10 land units via garrison and unload on the nearest land tile; embarked units hidden — hermes
+- 13.4 — warships: ship projectile table, Powder Raft allied-safe replacement trigger and `--demo naval` — hermes
+- 13.1–13.4 — phase 14 review fixes (round 1): transport death/delete ejection and honest fireship damage test — hermes
+- 13.1–13.4 — phase 14 review fixes (round 2): tusker kills eject ferry passengers before removal — hermes
+- 13.1–13.4 — phase 14 review fixes (round 3): `shore_only` spawn point returns None without ring water — hermes
+- 13.1–13.4 — phase 14 review fixes (round 14d): water footprints block from spawn, centralized gather eligibility, data-driven fish-trap amount — hermes
 
 ## Blocked
 
@@ -102,3 +110,5 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client
 cargo test -p hf_client --test net_glue --test screens
 cargo test -p hf_sim --test gate --test garrison --test tower --test siege
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo siege --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase13.png
+cargo test -p hf_sim --test naval --test naval_combat
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo naval --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase14.png

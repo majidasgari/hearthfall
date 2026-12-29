@@ -1,11 +1,18 @@
 //! Garrison, Town Bell, garrison healing and death ejection (phase 13, task 12.3).
 
 use hf_core::consts::TILE_POS;
-use hf_core::{EntityId, PlayerId, Pos, Tile};
+use hf_core::{EntityId, PlayerId, Pos};
 use hf_data::Stat;
 
 use crate::entity::{Entity, Order, Route};
-use crate::world::{World, building_footprint, building_origin};
+use crate::world::World;
+
+#[path = "garrison_site.rs"]
+mod site;
+#[path = "garrison_transport.rs"]
+mod transport;
+
+use site::garrison_site;
 
 /// Special tag that keeps a unit (the Ram) out of garrisons.
 const CARRY_INFANTRY: &str = "carry_infantry";
@@ -19,61 +26,6 @@ const TOWN_BELL_REACH: i32 = 12;
 const EJECT_SPACING: i32 = 300;
 /// Ticks between one-point heals.
 const HEAL_TICKS: u8 = 10;
-
-/// Rectangle of tiles covered by a building footprint.
-struct Footprint {
-    min_x: i32,
-    min_y: i32,
-    max_x: i32,
-    max_y: i32,
-}
-
-impl Footprint {
-    /// Footprint of a building, or `None` when it has no building definition.
-    fn of(world: &World, building: EntityId) -> Option<Self> {
-        let entity = world.entities.get(building)?;
-        let def = world.data.building(entity.def)?;
-        let origin = building_origin(def, entity.pos)?;
-        let (top_left, bottom_right) = building_footprint(def, origin);
-        Some(Self {
-            min_x: top_left.x.into(),
-            min_y: top_left.y.into(),
-            max_x: bottom_right.x.into(),
-            max_y: bottom_right.y.into(),
-        })
-    }
-
-    /// Chebyshev tile distance from `tile` to the nearest footprint tile.
-    fn distance(&self, tile: Tile) -> i32 {
-        let x = i32::from(tile.x);
-        let y = i32::from(tile.y);
-        let dx = (self.min_x - x).max(x - self.max_x).max(0);
-        let dy = (self.min_y - y).max(y - self.max_y).max(0);
-        dx.max(dy)
-    }
-}
-
-/// A complete own building that accepts units, with its capacity.
-struct GarrisonSite {
-    pos: Pos,
-    capacity: usize,
-    footprint: Footprint,
-}
-
-/// Validates a Garrison or Town Bell target: own, complete, `garrison > 0`.
-fn garrison_site(world: &World, issuer: PlayerId, building: EntityId) -> Option<GarrisonSite> {
-    let entity = world.entities.get(building)?;
-    let state = entity.building.as_ref()?;
-    let def = world.data.building(entity.def)?;
-    if entity.owner != issuer || !state.is_complete() || def.garrison == 0 {
-        return None;
-    }
-    Some(GarrisonSite {
-        pos: entity.pos,
-        capacity: usize::from(def.garrison),
-        footprint: Footprint::of(world, building)?,
-    })
-}
 
 /// Position of a unit that may be ordered into a garrison.
 ///
@@ -139,6 +91,9 @@ pub fn garrison_command(
     units: &[EntityId],
     target: EntityId,
 ) -> bool {
+    if transport::is_transport_target(world, target) {
+        return transport::garrison_command(world, issuer, units, target);
+    }
     let Some(site) = garrison_site(world, issuer, target) else {
         return false;
     };
@@ -220,6 +175,9 @@ pub fn town_bell_command(world: &mut World, issuer: PlayerId, hall: EntityId, ri
 
 /// Validates an ungarrison-style command and ejects into the building's spawn point.
 fn ungarrison_owned(world: &mut World, issuer: PlayerId, building: EntityId) -> bool {
+    if transport::is_transport_target(world, building) {
+        return transport::ungarrison_command(world, issuer, building);
+    }
     let Some(entity) = world.entities.get(building) else {
         return false;
     };
@@ -308,6 +266,10 @@ fn clamp_to_map(world: &World, pos: Pos) -> Pos {
 
 /// Ejects all occupants of a dying building; they survive near its spawn point.
 pub fn eject_before_death(world: &mut World, building: EntityId) {
+    if transport::is_transport_unit(world, building) {
+        transport::eject_before_death(world, building);
+        return;
+    }
     let Some(entity) = world.entities.get(building) else {
         return;
     };
@@ -333,6 +295,15 @@ pub fn run(world: &mut World) {
         .collect();
     for building in buildings {
         clean_and_heal(world, building);
+    }
+    let transports: Vec<EntityId> = world
+        .entities
+        .iter()
+        .filter(|e| e.unit.as_ref().is_some_and(|u| !u.garrison.is_empty()))
+        .map(|entity| entity.id)
+        .collect();
+    for target in transports {
+        transport::clean(world, target);
     }
 }
 

@@ -195,8 +195,11 @@ fn run_tusker(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
             }
             _ => false,
         };
-        if killed && world.entities.remove(victim).is_some() {
-            events.push(SimEvent::Died { id: victim });
+        if killed {
+            crate::systems::garrison::eject_before_death(world, victim);
+            if world.entities.remove(victim).is_some() {
+                events.push(SimEvent::Died { id: victim });
+            }
         }
     }
 }

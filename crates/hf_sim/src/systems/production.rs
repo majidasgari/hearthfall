@@ -85,7 +85,21 @@ fn rally_to_entity(world: &mut World, unit: EntityId, target: EntityId) {
     let Some(pos) = world.entities.get(target).map(|entity| entity.pos) else {
         return;
     };
-    if let Some(gather) = gather_state_for(world, target) {
+    let can_gather = {
+        let unit_def = world
+            .entities
+            .get(unit)
+            .and_then(|entity| world.data.unit(entity.def));
+        let node_def = world
+            .entities
+            .get(target)
+            .and_then(|entity| entity.resource.as_ref())
+            .and_then(|resource| world.data.node(resource.node));
+        unit_def
+            .zip(node_def)
+            .is_some_and(|(unit_def, node_def)| crate::gather_rules::can_gather(unit_def, node_def))
+    };
+    if can_gather && let Some(gather) = gather_state_for(world, target) {
         set_gather(world, unit, target, pos, gather);
     } else {
         set_move(world, unit, pos);

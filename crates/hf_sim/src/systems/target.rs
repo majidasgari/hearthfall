@@ -218,9 +218,23 @@ fn target_alive(world: &World, info: &UnitInfo, target: EntityId) -> bool {
 /// Picks the best hostile in sight: priority class first, then nearest, then the
 /// smallest `EntityId`. Ties never fall back to another class.
 fn acquire(world: &World, me: EntityId, info: &UnitInfo) -> Option<EntityId> {
+    let def = world
+        .entities
+        .get(me)
+        .and_then(|entity| world.data.unit(entity.def))?;
+    if world.unit_stat(info.owner, def, Stat::Attack) <= 0 {
+        return None;
+    }
     let mut best: Option<(u8, i64, EntityId)> = None;
     for entity in world.entities.iter() {
         if entity.id == me || entity.hp <= 0 || !world.hostile(info.owner, entity.owner) {
+            continue;
+        }
+        if entity
+            .unit
+            .as_ref()
+            .is_some_and(|unit| unit.garrisoned.is_some())
+        {
             continue;
         }
         let distance = info.pos.dist(entity.pos);

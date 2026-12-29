@@ -9,6 +9,7 @@ pub mod gate;
 pub mod gather;
 pub mod herd;
 pub mod movement;
+pub mod naval;
 pub mod production;
 pub mod projectile;
 pub mod research;

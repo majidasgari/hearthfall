@@ -6,7 +6,7 @@
 //! cost per hit point.
 
 use hf_core::{EntityId, PlayerId, Pos, Resource};
-use hf_data::{BuildingDef, Cost, Stat};
+use hf_data::{BuildingDef, Cost, Stat, UnitDef};
 
 use crate::apply_build::gather_state_for;
 use crate::entity::{Order, Route};
@@ -155,6 +155,7 @@ fn construct_site(world: &mut World, site: EntityId, events: &mut Vec<SimEvent>)
     if let Some(entity) = world.entities.get_mut(site) {
         entity.hp = max_hp;
     }
+    crate::apply_naval::attach_trap_resource(world, site);
     events.push(SimEvent::Built { id: site });
     let workers: Vec<EntityId> = world
         .entities
@@ -199,18 +200,30 @@ fn finish_build_work(world: &mut World, id: EntityId, dropoff: &[Resource], area
     let Some(pos) = world.entities.get(id).map(|entity| entity.pos) else {
         return;
     };
-    if !dropoff.is_empty()
-        && area.contains(pos)
-        && let Some(target) = nearest_dropoff_node(world, pos, dropoff)
-    {
+    let target = if !dropoff.is_empty() && area.contains(pos) {
+        let worker_def = world
+            .entities
+            .get(id)
+            .and_then(|entity| world.data.unit(entity.def));
+        worker_def.and_then(|worker_def| nearest_dropoff_node(world, pos, dropoff, worker_def))
+    } else {
+        None
+    };
+    if let Some(target) = target {
         start_gather(world, id, target);
         return;
     }
     reset_idle(world, id);
 }
 
-/// Nearest resource entity within [`DROPOFF_RANGE`] whose yields a drop-off accepts.
-fn nearest_dropoff_node(world: &World, pos: Pos, dropoff: &[Resource]) -> Option<EntityId> {
+/// Nearest resource entity within [`DROPOFF_RANGE`] whose yields a drop-off
+/// accepts and that `worker_def` is allowed to gather.
+fn nearest_dropoff_node(
+    world: &World,
+    pos: Pos,
+    dropoff: &[Resource],
+    worker_def: &UnitDef,
+) -> Option<EntityId> {
     let mut best: Option<(i32, EntityId)> = None;
     for entity in world.entities.iter() {
         let Some(resource) = entity.resource.as_ref() else {
@@ -223,6 +236,9 @@ fn nearest_dropoff_node(world: &World, pos: Pos, dropoff: &[Resource]) -> Option
             continue;
         };
         if !dropoff.contains(&node.yields) {
+            continue;
+        }
+        if !crate::gather_rules::can_gather(worker_def, node) {
             continue;
         }
         let distance = pos.chebyshev_tiles(entity.pos);

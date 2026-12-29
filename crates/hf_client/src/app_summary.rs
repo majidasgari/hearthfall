@@ -74,6 +74,9 @@ impl App {
             Demo::Siege => Some(crate::app_siege::siege_summary(
                 self.session.as_ref()?.world(),
             )),
+            Demo::Naval => Some(crate::app_naval::naval_summary(
+                self.session.as_ref()?.world(),
+            )),
             _ => None,
         }
     }

@@ -180,6 +180,7 @@ impl World {
                 None
             };
         }
+        crate::apply_naval::attach_trap_resource(self, id);
         Some(id)
     }
 
@@ -195,6 +196,7 @@ impl World {
         systems::movement::run(self);
         systems::siege::run(self);
         systems::gather::run(self, events);
+        systems::naval::run(self, events);
         systems::herd::run(self, events);
         systems::construct::run(self, events);
         systems::production::run(self, events);
@@ -264,14 +266,16 @@ impl World {
     /// Builds the passability grid for `layer` as seen by `player`.
     ///
     /// Starts from the terrain grid, then blocks the tile of every resource
-    /// entity whose node blocks movement (on all layers) and every tile of a
-    /// building footprint on Land and Amphibious only, never Water. Fields are
-    /// walkable food (SPEC 5.3) and never block their footprint. A gate's
-    /// footprint is passable for its owner and for players allied to the owner
-    /// (`World::allied`) and blocked for everyone else; walls always block.
+    /// entity whose node blocks movement (on all layers). On Land and
+    /// Amphibious, every building footprint blocks except fields, which are
+    /// walkable food (SPEC 5.3); a gate's footprint is passable for its owner
+    /// and for players allied to the owner (`World::allied`) and blocked for
+    /// everyone else, while walls always block. On Water, footprints of water
+    /// buildings (special `water`, from site spawn to completion) block every
+    /// player regardless of owner or gate logic; all other buildings never
+    /// block Water.
     pub fn pass_grid_for(&self, player: PlayerId, layer: MoveLayer) -> PassGrid {
         let mut grid = PassGrid::from_map(&self.map, layer);
-        let block_buildings = layer != MoveLayer::Water;
         for entity in self.entities.iter() {
             if let Some(resource) = entity.resource.as_ref()
                 && self
@@ -281,21 +285,26 @@ impl World {
             {
                 grid.set(entity.pos.tile(), false);
             }
-            if !block_buildings || entity.building.is_none() {
+            if entity.building.is_none() {
                 continue;
             }
             let Some(def) = self.data.building(entity.def) else {
                 continue;
             };
-            if def.key == "field" {
-                continue;
-            }
-            if crate::systems::gate::passable_for(
-                player,
-                entity.owner,
-                def,
-                self.allied(player, entity.owner),
-            ) {
+            let water_building = crate::apply_naval::is_water_building(def);
+            let blocks = if layer == MoveLayer::Water {
+                water_building
+            } else {
+                def.key != "field"
+                    && (water_building
+                        || !crate::systems::gate::passable_for(
+                            player,
+                            entity.owner,
+                            def,
+                            self.allied(player, entity.owner),
+                        ))
+            };
+            if !blocks {
                 continue;
             }
             let Some(origin) = building_origin(def, entity.pos) else {

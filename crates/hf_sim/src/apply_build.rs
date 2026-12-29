@@ -44,14 +44,15 @@ pub(crate) fn build_command(
     if !needs_met(world, issuer, &building_def.needs) {
         return false;
     }
-    if !world.can_place(def, tile) {
+    if !world.can_place(def, tile) || world.footprint_has_unit(building_def, tile) {
         return false;
     }
     let cost = building_def.cost;
     if !affordable(&player.resources, &cost) {
         return false;
     }
-    let builders = eligible_units(world, issuer, units, "build");
+    let special = crate::apply_naval::builder_special(building_def);
+    let builders = eligible_units(world, issuer, units, special);
     if builders.is_empty() {
         return false;
     }

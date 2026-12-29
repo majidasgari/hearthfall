@@ -17,6 +17,7 @@ pub enum Demo {
     Battle,
     Fog,
     Siege,
+    Naval,
 }
 
 impl Demo {
@@ -33,6 +34,7 @@ impl Demo {
             "battle" => Self::Battle,
             "fog" => Self::Fog,
             "siege" => Self::Siege,
+            "naval" => Self::Naval,
             _ => Self::Terrain,
         }
     }
@@ -50,6 +52,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Battle => crate::battle_map::battle_map(),
         Demo::Fog => crate::fog_demo::fog_map(),
         Demo::Siege => crate::app_siege::siege_map(),
+        Demo::Naval => crate::app_naval::naval_map(),
     }
 }
 
