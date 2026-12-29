@@ -16,7 +16,7 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 | 09 | 8.1–8.3 | M8 eras and technology | specs/phase09_m8_eras_tech.md | done `5262e4f` |
 | 10 | 9.1–9.5 | M9 combat | specs/phase10_m9_combat.md | done `bb28a07` |
 | 11 | 10.1–10.2 | M10 vision | specs/phase11_m10_vision.md | done `5990643` |
-| 12 | 11.1–11.6 | M11 multiplayer (lockstep) | specs/phase12_m11_multiplayer.md | in-review-done |
+| 12 | 11.1–11.6 | M11 multiplayer (lockstep) | specs/phase12_m11_multiplayer.md | done `5df5d85` |
 | 13 | 12.1–12.4 | M12 fortifications and siege | specs/phase13_m12_fortifications.md | written |
 | 14 | 13.1–13.4 | M13 naval | specs/phase14_m13_naval.md | written |
 | 15 | 14.1–14.5 | M14 support systems | specs/phase15_m14_support.md | written |
