@@ -1,7 +1,7 @@
 //! Client application state: demo maps, camera input, selection and the fixed-step clock.
 
 use hf_core::{EntityId, Pos, Tile};
-use hf_sim::{Command, Map, SimEvent};
+use hf_sim::{Map, SimEvent};
 use macroquad::prelude::*;
 
 use crate::app_battle_glue::BattleState;
@@ -54,7 +54,7 @@ pub struct App {
     pub(crate) settler_ids: Vec<EntityId>,
     pub(crate) settler_spawns: Vec<Pos>,
     /// Scripted `(units, target)` gather orders of the economy demo.
-    economy_orders: Vec<(Vec<EntityId>, EntityId)>,
+    pub(crate) economy_orders: Vec<(Vec<EntityId>, EntityId)>,
     /// Building placement mode (ghost preview), task 7.1.
     pub placement: Placement,
     /// The build demo's hall, used by the scripted training command.
@@ -82,12 +82,35 @@ pub struct App {
     pub support: crate::app_support::SupportState,
     /// State of the `--demo factions` scenario.
     pub faction: crate::app_faction::FactionState,
+    /// Summary line of the `--demo maps` run.
+    pub map_summary: Option<String>,
 }
 
 impl App {
     /// Creates the app for a demo map, with the camera framing the action.
     pub fn new(demo: Demo) -> Self {
-        let map = build_demo_map(demo);
+        Self::new_with_options(demo, "great_lake", 4, 1, 168)
+    }
+
+    /// Creates the app for a demo map, with explicit generated-map options.
+    pub fn new_with_options(
+        demo: Demo,
+        map_name: &str,
+        map_players: u8,
+        map_seed: u64,
+        map_size: u16,
+    ) -> Self {
+        let mut map = build_demo_map(demo);
+        let mut map_summary = None;
+        let mut map_session = None;
+        if demo == Demo::Maps
+            && let Some(setup) =
+                crate::app_maps::maps_setup(map_name, map_players, map_seed, map_size)
+        {
+            map = setup.map;
+            map_session = Some(setup.session);
+            map_summary = Some(setup.summary);
+        }
         let mut economy_orders = Vec::new();
         let mut build_hall = None;
         let mut tech_hall = None;
@@ -138,8 +161,15 @@ impl App {
             }
             _ => (None, Vec::new(), Vec::new()),
         };
-        let session = session.map(ClientSession::from);
+        let session = if map_session.is_some() {
+            map_session
+        } else {
+            session.map(ClientSession::from)
+        };
         let mut camera = demo_camera(demo, &map);
+        if demo == Demo::Maps {
+            camera = crate::app_maps::maps_camera(&map);
+        }
         camera.clamp_to_map(&map, (0.0, 0.0));
         let selected_building = if demo == Demo::Tech { tech_hall } else { None };
         Self {
@@ -178,6 +208,7 @@ impl App {
             desync: None,
             support,
             faction,
+            map_summary,
         }
     }
 
@@ -348,46 +379,6 @@ impl App {
             .update(session.world(), session.local_player());
         self.retain_selected_building();
         self.record_events(&events[start_events..]);
-    }
-
-    /// Queues a Move for the six demo settlers; does nothing without them.
-    fn submit_settlers(&mut self, to: Pos) {
-        let units = self.settler_ids.clone();
-        self.submit_move(units, to);
-    }
-
-    /// Queues one Move for `units`; does nothing for an empty list or no session.
-    fn submit_move(&mut self, units: Vec<EntityId>, to: Pos) {
-        if units.is_empty() {
-            return;
-        }
-        let Some(session) = self.session.as_mut() else {
-            return;
-        };
-        session.submit(vec![Command::Move {
-            units,
-            to,
-            queue: false,
-        }]);
-    }
-
-    /// Queues the economy demo's scripted Gather commands for the next local bundle.
-    fn submit_economy_orders(&mut self) {
-        let commands: Vec<Command> = self
-            .economy_orders
-            .iter()
-            .map(|(units, target)| Command::Gather {
-                units: units.clone(),
-                target: *target,
-                queue: false,
-            })
-            .collect();
-        if commands.is_empty() {
-            return;
-        }
-        if let Some(session) = self.session.as_mut() {
-            session.submit(commands);
-        }
     }
 }
 

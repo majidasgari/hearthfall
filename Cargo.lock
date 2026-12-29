@@ -249,6 +249,7 @@ dependencies = [
  "hf_ai",
  "hf_core",
  "hf_data",
+ "hf_mapgen",
  "hf_net",
  "hf_sim",
  "macroquad",
@@ -276,6 +277,12 @@ dependencies = [
 [[package]]
 name = "hf_mapgen"
 version = "0.1.0"
+dependencies = [
+ "hf_core",
+ "hf_data",
+ "hf_sim",
+ "postcard",
+]
 
 [[package]]
 name = "hf_net"

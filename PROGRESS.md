@@ -1,5 +1,5 @@
 ## Current task
-15.1–15.9 (phase 16) done — merged with polish/play (camera clamp, demo fog gate, minimap drag, H home); next: phase 17 (M16 maps)
+16.1–16.9 (phase 17) review fixes round 2 done — hf_mapgen generator, 8 map recipes, fairness matrix, spawn_world and `--demo maps`; next: phase 18 (M17 AI)
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -87,6 +87,9 @@
 - polish — playable camera controls: pointer edge gate, map-clamped camera and H go-to-Hall focus — hermes
 - polish 2 — fog overlay only in fog demo, 20% map overscroll, minimap click/drag camera and debug controls hint — hermes
 
+- 16.1–16.9 — phase 17 M16 maps: integer-only `hf_mapgen` (`noise_int` hash/value_noise/fbm, `placement` circle starts/team order/carving/rivers/flood_fill, `start_set` SPEC starting set + relics, `fairness` invariants, `maps/{open_plains,deepwood,islands,twin_rivers,great_lake,walled_holds,highlands,coastline}`, `GeneratedMap.extra_nodes`), `spawn_world` (halls, 3 settlers, 1 outrider, resources, 5 relics); client `--demo maps` with `--map/--players/--seed/--size` and full-map resource overview; tests `core/core_placement/core_world/maps_a/maps_b/fairness` (8 maps × 6 sizes × 2/4/8 players); `docs/screenshots/phase17.png` — hermes
+- 16.1–16.9 — phase 17 review fixes (round 1): shared `placement::populate_valid_starts` retry on all 8 maps, non-touching gold/stone patches (two size-2 components each) enforced in `start_set` and `tests/fairness.rs`, unsigned modulo in `open_plains::pick_spot`, multi-seed regression tests for start sets and open_plains dirt/forests — hermes
+- 16.1–16.9 — phase 17 review fixes (round 2): split fairness test helpers into `tests/fairness_support/mod.rs` (both files under 400 lines) and checked different-seed Map bytes for every `(name, size, players)` config in `fairness_full_matrix` — hermes
 ## Blocked
 
 ## Known bugs
@@ -138,3 +141,5 @@ cargo test -p hf_sim --test chaplain --test market --test trade --test diplomacy
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo support --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase15.png
 cargo test -p hf_sim --test faction --test faction_a --test faction_b
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo factions --frames 300 --fixed-dt 50 --screenshot docs/screenshots/phase16.png
+cargo test -p hf_mapgen
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo maps --map great_lake --players 4 --size 168 --frames 20 --screenshot docs/screenshots/phase17.png

@@ -43,10 +43,17 @@ struct ObjectDraw {
 
 /// Draws every building and resource entity visible in the world in painter's
 /// order (ground screen y ascending, then id).
-pub fn draw_objects(world: &World, me: PlayerId, atlas: &Atlas, cam: &Camera, vp: (f32, f32)) {
+pub fn draw_objects(
+    world: &World,
+    me: PlayerId,
+    atlas: &Atlas,
+    cam: &Camera,
+    vp: (f32, f32),
+    reveal_all: bool,
+) {
     let mut draws: Vec<ObjectDraw> = Vec::new();
     for entity in world.entities.iter() {
-        if !fog::entity_visible(world, me, entity.id) {
+        if !reveal_all && !fog::entity_visible(world, me, entity.id) {
             continue;
         }
         if entity.building.is_some() {

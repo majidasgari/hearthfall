@@ -116,7 +116,21 @@ fn main() {
 async fn amain(cli: Cli) {
     let assets_dir = resolve_assets_dir(cli.assets.as_deref());
     let mut frontend = Frontend::new();
-    let mut app: Option<App> = cli.demo_given.then(|| App::new(cli.demo));
+    let mut app: Option<App> = cli.demo_given.then(|| {
+        App::new_with_options(
+            cli.demo,
+            &cli.map_name,
+            cli.map_players,
+            cli.map_seed,
+            cli.map_size,
+        )
+    });
+    if let Some(app) = app.as_ref()
+        && cli.screenshot.is_none()
+        && let Some(line) = app.summary()
+    {
+        println!("{line}");
+    }
     let mut minimap = app.as_ref().map(|app| Minimap::build(&app.map));
     let sprite_demo = cli.demo_given && cli.demo == Demo::Sprites;
 
@@ -208,7 +222,14 @@ async fn amain(cli: Cli) {
                     if app.demo == Demo::Fog {
                         fog::draw_fog(world, me, &app.camera, vp);
                     }
-                    objects::draw_objects(world, me, atlas, &app.camera, vp);
+                    objects::draw_objects(
+                        world,
+                        me,
+                        atlas,
+                        &app.camera,
+                        vp,
+                        app.demo == Demo::Maps,
+                    );
                     app.last_seen.draw(world, me, atlas, &app.camera, vp);
                     draw_units(
                         world,
@@ -220,6 +241,7 @@ async fn amain(cli: Cli) {
                             selection: &app.selection,
                             positions: &app.positions,
                             anim_ms: app.view.anim_ms,
+                            reveal_all: app.demo == Demo::Maps,
                         },
                     );
                 }

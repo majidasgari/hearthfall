@@ -33,6 +33,14 @@ pub struct Cli {
     pub height: i32,
     /// When set, every frame advances the simulation clock by this many ms.
     pub fixed_dt: Option<u32>,
+    /// Map name for `--demo maps`.
+    pub map_name: String,
+    /// Player count for `--demo maps`.
+    pub map_players: u8,
+    /// Seed for `--demo maps`.
+    pub map_seed: u64,
+    /// Map side length for `--demo maps`.
+    pub map_size: u16,
 }
 
 impl Cli {
@@ -49,6 +57,10 @@ impl Cli {
             width: DEFAULT_WIDTH,
             height: DEFAULT_HEIGHT,
             fixed_dt: None,
+            map_name: "great_lake".to_owned(),
+            map_players: 4,
+            map_seed: 1,
+            map_size: 168,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -104,11 +116,28 @@ impl Cli {
                     }
                 }
                 "--size" => {
-                    if let Some(value) = args.next()
-                        && let Some((width, height)) = parse_size(&value)
-                    {
-                        cli.width = width;
-                        cli.height = height;
+                    if let Some(value) = args.next() {
+                        if let Some((width, height)) = parse_size(&value) {
+                            cli.width = width;
+                            cli.height = height;
+                        } else if let Ok(size) = value.parse::<u16>() {
+                            cli.map_size = size;
+                        }
+                    }
+                }
+                "--map" => {
+                    if let Some(value) = args.next() {
+                        cli.map_name = value;
+                    }
+                }
+                "--players" => {
+                    if let Some(players) = args.next().and_then(|value| value.parse().ok()) {
+                        cli.map_players = players;
+                    }
+                }
+                "--seed" => {
+                    if let Some(seed) = args.next().and_then(|value| value.parse().ok()) {
+                        cli.map_seed = seed;
                     }
                 }
                 _ => {}

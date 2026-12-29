@@ -93,6 +93,14 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
         Demo::Naval => crate::app_naval::naval_camera(),
         Demo::Support => crate::app_support::support_camera(),
         Demo::Factions => crate::app_faction::faction_camera(),
+        Demo::Maps => {
+            let mut camera = Camera::new(0.0, 0.0);
+            camera.focus_tile(Tile {
+                x: map.width() / 2,
+                y: map.height() / 2,
+            });
+            camera
+        }
         _ => {
             let mut camera = Camera::new(0.0, 0.0);
             camera.focus_tile(Tile {

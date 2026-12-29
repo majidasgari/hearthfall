@@ -7,6 +7,7 @@ edition.workspace = true
 hf_ai = { path = "../hf_ai" }
 hf_core = { path = "../hf_core" }
 hf_data = { path = "../hf_data" }
+hf_mapgen = { path = "../hf_mapgen" }
 hf_net = { path = "../hf_net" }
 hf_sim = { path = "../hf_sim" }
 macroquad = { workspace = true }

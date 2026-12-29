@@ -208,6 +208,8 @@ pub struct UnitFrame<'a> {
     pub selection: &'a Selection,
     pub positions: &'a Positions,
     pub anim_ms: u32,
+    /// When true fog visibility filtering is skipped (`--demo maps` overview).
+    pub reveal_all: bool,
 }
 
 /// Draws every unit entity visible to the local player in painter's order
@@ -216,7 +218,9 @@ pub fn draw_units(world: &World, view: &UnitFrame<'_>) {
     let alpha = view.positions.alpha();
     let mut draws: Vec<UnitDraw<'_>> = Vec::new();
     for entity in world.entities.iter() {
-        if !fog::entity_visible(world, view.me, entity.id) || unit_hidden(entity) {
+        if (!view.reveal_all && !fog::entity_visible(world, view.me, entity.id))
+            || unit_hidden(entity)
+        {
             continue;
         }
         let Some(unit) = entity.unit.as_ref() else {

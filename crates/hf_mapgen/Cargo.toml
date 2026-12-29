@@ -2,3 +2,11 @@
 name = "hf_mapgen"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+hf_core = { path = "../hf_core" }
+hf_data = { path = "../hf_data" }
+hf_sim = { path = "../hf_sim" }
+
+[dev-dependencies]
+postcard = { workspace = true }

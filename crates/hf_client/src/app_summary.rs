@@ -86,6 +86,7 @@ impl App {
                 &self.faction.p0_faction,
                 &self.faction.p1_faction,
             )),
+            Demo::Maps => self.map_summary.clone(),
             _ => None,
         }
     }
