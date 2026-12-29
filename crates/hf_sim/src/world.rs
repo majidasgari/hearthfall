@@ -201,6 +201,12 @@ impl World {
         systems::projectile::run(self, events);
         systems::death::run(self, events);
         self.snapshot_positions();
+        if self
+            .tick
+            .is_multiple_of(systems::vision::VISION_INTERVAL_TICKS)
+        {
+            systems::vision::run(self);
+        }
         self.tick = self.tick.wrapping_add(1);
     }
 

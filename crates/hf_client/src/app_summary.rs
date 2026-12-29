@@ -64,6 +64,13 @@ impl App {
             Demo::Build => self.build_summary(),
             Demo::Tech => self.tech_summary(),
             Demo::Battle => self.battle_summary_line(),
+            Demo::Fog => {
+                let session = self.session.as_ref()?;
+                Some(crate::fog_demo::fog_summary(
+                    session.world(),
+                    session.local_player(),
+                ))
+            }
             _ => None,
         }
     }

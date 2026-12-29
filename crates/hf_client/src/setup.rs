@@ -81,6 +81,14 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
                 zoom: TECH_ZOOM,
             }
         }
+        Demo::Fog => {
+            let (x, y) = pos_to_iso(FOG_FOCUS_X, FOG_FOCUS_Y);
+            Camera {
+                x,
+                y,
+                zoom: FOG_ZOOM,
+            }
+        }
         _ => {
             let mut camera = Camera::new(0.0, 0.0);
             camera.focus_tile(Tile {
@@ -91,6 +99,12 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
         }
     }
 }
+
+/// Camera centre of the fog demo, between the hall and the watchtower.
+const FOG_FOCUS_X: i32 = 17_000;
+const FOG_FOCUS_Y: i32 = 17_000;
+/// Camera zoom of the fog demo so the hall side and the tower both fit.
+const FOG_ZOOM: f32 = 1.2;
 
 /// Spawns the scripted match army for player 0 on a deterministic 4-wide grid
 /// starting at tile (20, 20): 6 settlers, 4 levy, 2 bowmen, 2 outriders, 1 knight.

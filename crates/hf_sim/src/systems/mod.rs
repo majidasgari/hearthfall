@@ -13,3 +13,4 @@ pub mod research;
 pub mod separation;
 pub mod stance;
 pub mod target;
+pub mod vision;

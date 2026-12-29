@@ -10,7 +10,7 @@ use crate::camera::Camera;
 use crate::iso::pos_to_iso;
 use crate::placement::Placement;
 use crate::render::entities::{EntityView, Positions};
-use crate::selection::{Selection, unit_at_point, units_in_rect};
+use crate::selection::Selection;
 use crate::setup::{
     FIRST_MOVE, PATHING_TARGET, SECOND_MOVE, build_setup, demo_camera, economy_setup, match_setup,
     pathing_setup, tech_setup,
@@ -50,7 +50,7 @@ pub struct App {
     drag_prev: Option<(f32, f32)>,
     /// Where the current left-button drag started.
     select_drag: Option<(f32, f32)>,
-    scripted_first: bool,
+    pub(crate) scripted_first: bool,
     scripted_second: bool,
     pub(crate) settler_ids: Vec<EntityId>,
     pub(crate) settler_spawns: Vec<Pos>,
@@ -70,6 +70,9 @@ pub struct App {
     pub alerts: Alerts,
     /// State and totals of the `--demo battle` run.
     pub battle: BattleState,
+    /// Map pings (P key) and enemy buildings remembered from explored fog.
+    pub pings: crate::pings::Pings,
+    pub last_seen: crate::render::last_seen::LastSeen,
 }
 
 impl App {
@@ -103,6 +106,7 @@ impl App {
                 battle_army = setup.army;
                 (Some(setup.session), Vec::new(), Vec::new())
             }
+            Demo::Fog => crate::app_fog::fog_setup_parts(),
             _ => (None, Vec::new(), Vec::new()),
         };
         let camera = demo_camera(demo, &map);
@@ -136,6 +140,8 @@ impl App {
                 army: battle_army,
                 ..BattleState::default()
             },
+            pings: Default::default(),
+            last_seen: Default::default(),
         }
     }
 
@@ -219,6 +225,7 @@ impl App {
 
         let tile = self.camera.tile_under(mouse, vp);
         self.hover = self.map.in_bounds(tile).then_some(tile);
+        self.place_ping();
 
         // A click on the command grid is handled by the panel, not by selection.
         let over_panel = self.panel_pointer_blocked(mouse, vp);
@@ -247,40 +254,6 @@ impl App {
             if is_mouse_button_pressed(MouseButton::Right) {
                 self.order_move(mouse, vp);
             }
-        }
-    }
-
-    /// Left click: replace the selection with the own unit under the cursor,
-    /// toggle it with shift, or clear on empty ground without shift.
-    fn click_select(&mut self, mouse: (f32, f32), tile: Tile, vp: (f32, f32), shift: bool) {
-        if self.map.in_bounds(tile) {
-            self.selected = Some(tile);
-        }
-        let Some(session) = self.session.as_ref() else {
-            return;
-        };
-        let owner = session.local_player();
-        match unit_at_point(session.world(), &self.camera, vp, mouse, owner) {
-            Some(id) => {
-                self.selected_building = None;
-                self.selection.click(id, shift);
-            }
-            None => self.click_select_building(tile, owner, shift),
-        }
-    }
-
-    /// Left drag release: shift adds the box's units, otherwise it replaces.
-    fn box_select(&mut self, rect: (f32, f32, f32, f32), vp: (f32, f32), shift: bool) {
-        let Some(session) = self.session.as_ref() else {
-            return;
-        };
-        let owner = session.local_player();
-        let ids = units_in_rect(session.world(), &self.camera, vp, rect, owner);
-        if shift {
-            self.selection.add(&ids);
-        } else {
-            self.selection.clear();
-            self.selection.add(&ids);
         }
     }
 
@@ -316,6 +289,7 @@ impl App {
             self.scripted_first = true;
             self.submit_economy_orders();
         }
+        self.script_fog(turn, tick_in_turn);
         // Build demo: scripted Build, Train and Build commands at turns 0, 60 and 200.
         self.script_build(turn, tick_in_turn);
         self.script_tech(turn, tick_in_turn);
@@ -329,6 +303,8 @@ impl App {
         self.alerts.begin_tick(session.world());
         session.step_tick(events);
         self.selection.retain_alive(session.world());
+        self.last_seen
+            .update(session.world(), session.local_player());
         self.retain_selected_building();
         self.record_events(&events[start_events..]);
     }

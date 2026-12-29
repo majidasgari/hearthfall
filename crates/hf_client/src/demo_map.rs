@@ -15,6 +15,7 @@ pub enum Demo {
     Build,
     Tech,
     Battle,
+    Fog,
 }
 
 impl Demo {
@@ -29,6 +30,7 @@ impl Demo {
             "build" => Self::Build,
             "tech" => Self::Tech,
             "battle" => Self::Battle,
+            "fog" => Self::Fog,
             _ => Self::Terrain,
         }
     }
@@ -44,6 +46,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Build => build_map(),
         Demo::Tech => build_map(),
         Demo::Battle => crate::battle_map::battle_map(),
+        Demo::Fog => crate::fog_demo::fog_map(),
     }
 }
 
@@ -237,6 +240,7 @@ mod tests {
         assert_eq!(Demo::parse("pathing"), Demo::Pathing);
         assert_eq!(Demo::parse("economy"), Demo::Economy);
         assert_eq!(Demo::parse("build"), Demo::Build);
+        assert_eq!(Demo::parse("fog"), Demo::Fog);
         assert_eq!(Demo::parse("something else"), Demo::Terrain);
     }
 

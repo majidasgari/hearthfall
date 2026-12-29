@@ -9,6 +9,7 @@ use macroquad::prelude::*;
 use crate::assets::Atlas;
 use crate::camera::Camera;
 use crate::iso::pos_to_iso;
+use crate::render::fog;
 use crate::selection::Selection;
 
 const IDLE_FRAME_MS: u32 = 120;
@@ -189,37 +190,45 @@ struct UnitDraw<'a> {
     def_hp: i32,
 }
 
-/// Draws every unit entity in painter's order (screen y ascending, then id).
-pub fn draw_units(
-    world: &World,
-    atlas: &Atlas,
-    cam: &Camera,
-    vp: (f32, f32),
-    sel: &Selection,
-    interp: &Positions,
-    anim_ms: u32,
-) {
-    let alpha = interp.alpha();
+/// Per-frame inputs for [`draw_units`] besides the world.
+pub struct UnitFrame<'a> {
+    /// Local player: only entities visible to this player are drawn.
+    pub me: PlayerId,
+    pub atlas: &'a Atlas,
+    pub cam: &'a Camera,
+    pub vp: (f32, f32),
+    pub selection: &'a Selection,
+    pub positions: &'a Positions,
+    pub anim_ms: u32,
+}
+
+/// Draws every unit entity visible to the local player in painter's order
+/// (screen y ascending, then id).
+pub fn draw_units(world: &World, view: &UnitFrame<'_>) {
+    let alpha = view.positions.alpha();
     let mut draws: Vec<UnitDraw<'_>> = Vec::new();
     for entity in world.entities.iter() {
+        if !fog::entity_visible(world, view.me, entity.id) {
+            continue;
+        }
         let Some(unit) = entity.unit.as_ref() else {
             continue;
         };
         let Some(def) = world.data.unit(entity.def) else {
             continue;
         };
-        let (anim, idx) = frame_index(unit.order, anim_ms);
+        let (anim, idx) = frame_index(unit.order, view.anim_ms);
         let key = frame_key(&def.key, anim, unit.facing, idx);
-        let Some(frame) = atlas.frame(&key) else {
+        let Some(rect) = view.atlas.frame(&key) else {
             continue;
         };
-        let pos = interp.pos_of(entity.id, world, alpha);
+        let pos = view.positions.pos_of(entity.id, world, alpha);
         let iso = pos_to_iso(pos.x, pos.y);
-        let (sx, sy) = cam.screen_of(iso, vp);
+        let (sx, sy) = view.cam.screen_of(iso, view.vp);
         draws.push(UnitDraw {
             entity,
             key,
-            height: frame.h,
+            height: rect.h,
             sx,
             sy,
             def_hp: def.hp,
@@ -230,14 +239,14 @@ pub fn draw_units(
             .then_with(|| a.entity.id.cmp(&b.entity.id))
     });
     for draw in &draws {
-        let selected = sel.units.contains(&draw.entity.id);
+        let selected = view.selection.units.contains(&draw.entity.id);
         let height = draw.height;
         let (cx, cy) = (draw.sx, draw.sy - height / 2.0);
         if selected {
             draw_selection_ring(draw.sx, draw.sy);
         }
         let tint = owner_tint(draw.entity.owner);
-        atlas.draw(&draw.key, cx, cy, 1.0, tint);
+        view.atlas.draw(&draw.key, cx, cy, 1.0, tint);
         if selected {
             draw_selection_bracket(cx, cy);
         }
@@ -247,153 +256,5 @@ pub fn draw_units(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn spawn(world: &mut World, owner: PlayerId, pos: Pos) -> EntityId {
-        let def = world.data.unit_key("settler").expect("settler definition");
-        world.spawn_unit(def, owner, pos).expect("settler spawns")
-    }
-
-    #[test]
-    fn positions_default_to_full_alpha_and_the_current_position() {
-        let mut world = World::new(7);
-        let id = spawn(&mut world, PlayerId(0), Pos::new(1000, 2000));
-        let interp = Positions::default();
-        assert_eq!(interp.alpha(), 255);
-        assert_eq!(interp.pos_of(id, &world, 128), Pos::new(1000, 2000));
-        let unknown = EntityId {
-            index: 9,
-            generation: 1,
-        };
-        assert_eq!(interp.pos_of(unknown, &world, 128), Pos::default());
-    }
-
-    #[test]
-    fn pos_of_lerps_with_truncating_i64_math() {
-        let mut world = World::new(7);
-        let id = spawn(&mut world, PlayerId(0), Pos::new(0, 0));
-        let mut interp = Positions::default();
-        interp.snapshot(&world);
-        world.entities.get_mut(id).expect("live").pos = Pos::new(1000, -301);
-        assert_eq!(interp.pos_of(id, &world, 0), Pos::new(0, 0));
-        assert_eq!(interp.pos_of(id, &world, 1), Pos::new(3, -1));
-        assert_eq!(interp.pos_of(id, &world, 128), Pos::new(501, -151));
-        assert_eq!(interp.pos_of(id, &world, 255), Pos::new(1000, -301));
-    }
-
-    #[test]
-    fn snapshot_replaces_previous_and_keeps_alpha() {
-        let mut world = World::new(7);
-        let id = spawn(&mut world, PlayerId(0), Pos::new(0, 0));
-        let mut interp = Positions::default();
-        interp.set_alpha(64);
-        interp.snapshot(&world);
-        assert_eq!(interp.alpha(), 64);
-        world.entities.get_mut(id).expect("live").pos = Pos::new(200, 0);
-        interp.snapshot(&world);
-        world.entities.get_mut(id).expect("live").pos = Pos::new(260, 0);
-        assert_eq!(interp.pos_of(id, &world, 0), Pos::new(200, 0));
-        assert_eq!(interp.pos_of(id, &world, 255), Pos::new(260, 0));
-        assert_eq!(interp.alpha(), 64);
-    }
-
-    #[test]
-    fn dead_or_unknown_entities_fall_back_to_previous_or_default() {
-        let mut world = World::new(7);
-        let id = spawn(&mut world, PlayerId(0), Pos::new(500, 700));
-        let mut interp = Positions::default();
-        interp.set_alpha(128);
-        assert_eq!(interp.alpha(), 128);
-        interp.snapshot(&world);
-        assert!(world.entities.remove(id).is_some());
-        for alpha in [0, 128, 255] {
-            assert_eq!(interp.pos_of(id, &world, alpha), Pos::new(500, 700));
-        }
-        let unknown = EntityId {
-            index: 42,
-            generation: 5,
-        };
-        assert_eq!(interp.pos_of(unknown, &world, 128), Pos::default());
-        let other = spawn(&mut world, PlayerId(0), Pos::new(1, 2));
-        assert_ne!(other, id);
-        assert_eq!(interp.pos_of(other, &world, 128), Pos::new(1, 2));
-    }
-
-    #[test]
-    fn entity_view_advances_and_wraps() {
-        let mut view = EntityView::default();
-        assert_eq!(view.anim_ms, 0);
-        view.advance(120);
-        assert_eq!(view.anim_ms, 120);
-        view.advance(u32::MAX);
-        assert_eq!(view.anim_ms, 119);
-    }
-
-    #[test]
-    fn owner_tint_uses_the_player_palette_and_white_fallback() {
-        assert_eq!(owner_tint(PlayerId(0)), Color::new(0.85, 0.90, 1.0, 1.0));
-        assert_eq!(owner_tint(PlayerId(1)), Color::new(1.0, 0.85, 0.80, 1.0));
-        for (idx, expected) in [(2u8, 0.8_f32), (7, 0.55)] {
-            let tint = owner_tint(PlayerId(idx));
-            assert!((tint.r - 0.9).abs() < 1e-6);
-            assert!((tint.g - 0.9).abs() < 1e-6);
-            assert!((tint.b - expected).abs() < 1e-6, "owner {idx}: {tint:?}");
-            assert_eq!(tint.a, 1.0);
-        }
-        assert_eq!(owner_tint(PlayerId::NATURE), WHITE);
-        assert_eq!(owner_tint(PlayerId(8)), WHITE);
-        assert_eq!(owner_tint(PlayerId(254)), WHITE);
-    }
-
-    #[test]
-    fn frame_index_and_key_follow_the_animation_tables() {
-        assert_eq!(frame_index(Order::Idle, 0), ("idle", 0));
-        assert_eq!(frame_index(Order::Idle, 119), ("idle", 0));
-        assert_eq!(frame_index(Order::Idle, 120), ("idle", 1));
-        assert_eq!(frame_index(Order::Idle, 240), ("idle", 0));
-        let moving = Order::Move { to: Pos::new(1, 2) };
-        assert_eq!(frame_index(moving, 0), ("move", 0));
-        assert_eq!(frame_index(moving, 89), ("move", 0));
-        assert_eq!(frame_index(moving, 90), ("move", 1));
-        assert_eq!(frame_index(moving, 270), ("move", 3));
-        assert_eq!(frame_index(moving, 360), ("move", 0));
-        let gathering = Order::Gather {
-            target: EntityId {
-                index: 4,
-                generation: 1,
-            },
-        };
-        assert_eq!(frame_index(gathering, 0), ("gather", 0));
-        assert_eq!(frame_index(gathering, 119), ("gather", 0));
-        assert_eq!(frame_index(gathering, 120), ("gather", 1));
-        assert_eq!(frame_index(gathering, 240), ("gather", 0));
-        assert_eq!(frame_key("settler", "idle", 3, 1), "unit/settler/idle/3/1");
-        assert_eq!(
-            frame_key("war_galley", "move", 7, 3),
-            "unit/war_galley/move/7/3"
-        );
-    }
-
-    #[test]
-    fn health_fraction_is_clamped_and_guards_zero_max() {
-        assert_eq!(health_fraction(30, 30), 1.0);
-        assert_eq!(health_fraction(15, 30), 0.5);
-        assert_eq!(health_fraction(-5, 30), 0.0);
-        assert_eq!(health_fraction(45, 30), 1.0);
-        assert_eq!(health_fraction(10, 0), 0.0);
-        assert_eq!(health_fraction(10, -3), 0.0);
-    }
-
-    #[test]
-    fn selection_ring_is_four_arcs_on_the_ellipse() {
-        let (sx, sy) = (100.0_f32, 50.0_f32);
-        for (from, to) in selection_ring(sx, sy) {
-            for (x, y) in [from, to] {
-                let dx = (x - sx) / 14.0;
-                let dy = (y - sy) / 7.0;
-                assert!((dx * dx + dy * dy - 1.0).abs() < 1e-4, "point {x},{y}");
-            }
-            assert!((from.0 - to.0).abs() + (from.1 - to.1).abs() > 1.0);
-        }
-    }
+    include!("entities_tests.rs");
 }

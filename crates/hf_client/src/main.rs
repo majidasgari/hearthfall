@@ -6,7 +6,8 @@ use hf_client::app::{App, Demo};
 use hf_client::assets::load_atlas;
 use hf_client::audio::load_sounds;
 use hf_client::placement;
-use hf_client::render::entities::draw_units;
+use hf_client::render::entities::{UnitFrame, draw_units};
+use hf_client::render::fog;
 use hf_client::render::minimap::Minimap;
 use hf_client::render::objects;
 use hf_client::render::terrain;
@@ -196,7 +197,13 @@ async fn main() {
     let sprite_demo = cli.demo == Demo::Sprites;
     let session_demo = matches!(
         cli.demo,
-        Demo::Match | Demo::Pathing | Demo::Economy | Demo::Build | Demo::Tech | Demo::Battle
+        Demo::Match
+            | Demo::Pathing
+            | Demo::Economy
+            | Demo::Build
+            | Demo::Tech
+            | Demo::Battle
+            | Demo::Fog
     );
 
     let sprite_sheet = if sprite_demo {
@@ -263,19 +270,37 @@ async fn main() {
             if let Some(atlas) = &atlas
                 && let Some(session) = app.session.as_ref()
             {
-                objects::draw_objects(session.world(), atlas, &app.camera, vp);
+                let world = session.world();
+                let me = session.local_player();
+                fog::draw_fog(world, me, &app.camera, vp);
+                objects::draw_objects(world, me, atlas, &app.camera, vp);
+                app.last_seen.draw(world, me, atlas, &app.camera, vp);
                 draw_units(
-                    session.world(),
-                    atlas,
-                    &app.camera,
-                    vp,
-                    &app.selection,
-                    &app.positions,
-                    app.view.anim_ms,
+                    world,
+                    &UnitFrame {
+                        me,
+                        atlas,
+                        cam: &app.camera,
+                        vp,
+                        selection: &app.selection,
+                        positions: &app.positions,
+                        anim_ms: app.view.anim_ms,
+                    },
                 );
             }
             app.draw_drag_rect();
-            minimap.draw(&app.camera, vp);
+            match app.session.as_ref() {
+                Some(session) => {
+                    minimap.draw_world(session.world(), session.local_player(), &app.camera, vp);
+                }
+                None => minimap.draw(&app.camera, vp),
+            }
+            let ping_tick = app
+                .session
+                .as_ref()
+                .map_or(app.clock.tick, |session| session.world().tick);
+            let pings = app.pings.active(ping_tick);
+            minimap.draw_pings(&pings);
             app.alerts.draw(&app.camera, vp);
             if let Some(session) = app.session.as_ref() {
                 hud::draw_hud(session.world(), session.local_player(), &app.selection);

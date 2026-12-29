@@ -18,6 +18,7 @@ pub mod systems;
 pub mod world;
 pub mod world_build;
 mod world_combat;
+mod world_vision;
 
 pub use apply::apply_command;
 pub use command::{Command, Formation, Relation, Resource, Stance, Target};

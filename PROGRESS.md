@@ -1,5 +1,5 @@
 ## Current task
-9.1–9.5 (phase 10) — review fixes round 1 done
+10.1–10.2 (phase 11) — done; ready for review
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -43,6 +43,8 @@
 - 9.4 — elevation and bonus damage wired through `World::compute_damage`, War Beast melee splash — hermes
 - 9.5 — client sounds with 80 ms throttle, minimap attack alerts, Space jump and `--demo battle` — hermes
 - 9.1–9.5 — phase 10 review fixes (round 1): Boulder friendly fire and pre-step snapshot for fatal-hit alerts — hermes
+- 10.1 — fog-of-war vision grid, every-4-ticks vision pass, World vision helpers and vision tests — hermes
+- 10.2 — map fog overlay, minimap fog, last-seen enemy buildings, pings and `--demo fog` — hermes
 
 ## Blocked
 
@@ -76,3 +78,7 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo tech
 cargo test -p hf_sim --test combat --test combat_damage --test projectile --test target --test target_priority
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo battle --frames 500 --fixed-dt 50 --screenshot docs/screenshots/phase10.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo battle
+cargo test -p hf_sim --test vision --test vision_sight --test vision_world
+cargo test -p hf_client --test app_fog
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo fog --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase11.png
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo fog

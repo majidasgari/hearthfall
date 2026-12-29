@@ -4,13 +4,14 @@
 //! paints the static world objects (and animals) in ground-depth order. Nodes
 //! have no atlas frames yet, so they get small coloured markers.
 
-use hf_core::EntityId;
+use hf_core::{EntityId, PlayerId};
 use hf_sim::World;
 use macroquad::prelude::*;
 
 use crate::assets::Atlas;
 use crate::camera::Camera;
 use crate::iso::pos_to_iso;
+use crate::render::fog;
 
 /// The atlas holds building stages 0..=2; stage 2 is the finished building.
 const FINISHED_STAGE: u8 = 2;
@@ -42,9 +43,12 @@ struct ObjectDraw {
 
 /// Draws every building and resource entity visible in the world in painter's
 /// order (ground screen y ascending, then id).
-pub fn draw_objects(world: &World, atlas: &Atlas, cam: &Camera, vp: (f32, f32)) {
+pub fn draw_objects(world: &World, me: PlayerId, atlas: &Atlas, cam: &Camera, vp: (f32, f32)) {
     let mut draws: Vec<ObjectDraw> = Vec::new();
     for entity in world.entities.iter() {
+        if !fog::entity_visible(world, me, entity.id) {
+            continue;
+        }
         if entity.building.is_some() {
             let Some(def) = world.data.building(entity.def) else {
                 continue;

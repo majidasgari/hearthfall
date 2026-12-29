@@ -19,6 +19,9 @@ pub struct Player {
     pub techs: Vec<DefId>,
     /// Maximum population allowed for this player.
     pub pop_limit: u16,
+    /// Fog of war over the map, row-major `y * map_width + x`: `0` unexplored,
+    /// `1` explored, `2` visible. Empty until the first vision pass.
+    pub vision: Vec<u8>,
 }
 
 impl Player {
@@ -34,6 +37,7 @@ impl Player {
             era: 1,
             techs: Vec::new(),
             pop_limit: 200,
+            vision: Vec::new(),
         }
     }
 }
@@ -48,6 +52,7 @@ mod tests {
         assert_eq!(player.id, PlayerId(0));
         assert!(player.active);
         assert_eq!(player.resources, [200_000, 200_000, 100_000, 200_000]);
+        assert!(player.vision.is_empty());
 
         for raw in 0u8..=7 {
             assert!(Player::new(PlayerId(raw)).active, "id {raw} is a player");
@@ -72,5 +77,16 @@ mod tests {
         let bytes = postcard::to_allocvec(&player).expect("serialize player");
         let restored: Player = postcard::from_bytes(&bytes).expect("deserialize player");
         assert_eq!(restored, player);
+    }
+
+    #[test]
+    fn vision_grid_roundtrips_with_the_player() {
+        let mut player = Player::new(PlayerId(2));
+        assert!(player.vision.is_empty());
+        player.vision = vec![0, 1, 2, 2, 1, 0, 2, 0];
+        let bytes = postcard::to_allocvec(&player).expect("serialize player");
+        let restored: Player = postcard::from_bytes(&bytes).expect("deserialize player");
+        assert_eq!(restored, player);
+        assert_eq!(restored.vision, vec![0, 1, 2, 2, 1, 0, 2, 0]);
     }
 }
