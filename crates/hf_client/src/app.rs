@@ -1,12 +1,12 @@
 //! Client application state: demo maps, camera input, selection and the fixed-step clock.
 
 use hf_core::{EntityId, Pos, Tile};
-use hf_net::LocalSession;
 use hf_sim::{Command, Map, SimEvent};
 use macroquad::prelude::*;
 
 use crate::app_battle_glue::BattleState;
 use crate::camera::Camera;
+use crate::client_session::{ClientSession, SessionStep};
 use crate::iso::pos_to_iso;
 use crate::placement::Placement;
 use crate::render::entities::{EntityView, Positions};
@@ -39,8 +39,8 @@ pub struct App {
     pub camera: Camera,
     pub hover: Option<Tile>,
     pub selected: Option<Tile>,
-    /// Local turn-bundle session; present in `--demo match` and `--demo pathing`.
-    pub session: Option<LocalSession>,
+    /// Active turn-bundle session (local demo or network lockstep match).
+    pub session: Option<ClientSession>,
     pub selection: Selection,
     /// The own complete building selected by a map click, if any.
     pub selected_building: Option<EntityId>,
@@ -73,6 +73,12 @@ pub struct App {
     /// Map pings (P key) and enemy buildings remembered from explored fog.
     pub pings: crate::pings::Pings,
     pub last_seen: crate::render::last_seen::LastSeen,
+    /// Names of the players in the current network match, indexed by slot.
+    pub net_names: Vec<String>,
+    /// Chat lines received during the current network match.
+    pub net_chat: Vec<String>,
+    /// Turn announced by the server's last `Desync`, once one was recorded.
+    pub desync: Option<u32>,
 }
 
 impl App {
@@ -109,6 +115,7 @@ impl App {
             Demo::Fog => crate::app_fog::fog_setup_parts(),
             _ => (None, Vec::new(), Vec::new()),
         };
+        let session = session.map(ClientSession::from);
         let camera = demo_camera(demo, &map);
         let selected_building = if demo == Demo::Tech { tech_hall } else { None };
         Self {
@@ -142,6 +149,9 @@ impl App {
             },
             pings: Default::default(),
             last_seen: Default::default(),
+            net_names: Vec::new(),
+            net_chat: Vec::new(),
+            desync: None,
         }
     }
 
@@ -259,6 +269,7 @@ impl App {
 
     /// Runs one simulation tick, including the scripted match/pathing demo triggers.
     pub fn sim_tick(&mut self, events: &mut Vec<SimEvent>) {
+        self.pump_net();
         let Some((turn, tick_in_turn)) = self
             .session
             .as_ref()
@@ -301,7 +312,11 @@ impl App {
         let start_events = events.len();
         self.positions.snapshot(session.world());
         self.alerts.begin_tick(session.world());
-        session.step_tick(events);
+        let outcome = session.step_tick(events);
+        if outcome != SessionStep::Ran {
+            self.note_session_step(outcome);
+            return;
+        }
         self.selection.retain_alive(session.world());
         self.last_seen
             .update(session.world(), session.local_player());

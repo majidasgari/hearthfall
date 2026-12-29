@@ -79,7 +79,7 @@ fn app_sim_tick_records_a_fatal_hit_on_an_own_unit() {
 
     let session = LocalSession::new(Game::from_world(world), ME);
     let mut app = App::new(Demo::Terrain);
-    app.session = Some(session);
+    app.session = Some(session.into());
     let mut events = Vec::new();
     app.sim_tick(&mut events);
 

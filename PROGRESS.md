@@ -1,5 +1,5 @@
 ## Current task
-10.1–10.2 (phase 11) — done; ready for review
+11.1–11.6 (phase 12) — done; ready for review
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -45,6 +45,12 @@
 - 9.1–9.5 — phase 10 review fixes (round 1): Boulder friendly fire and pre-step snapshot for fatal-hit alerts — hermes
 - 10.1 — fog-of-war vision grid, every-4-ticks vision pass, World vision helpers and vision tests — hermes
 - 10.2 — map fog overlay, minimap fog, last-seen enemy buildings, pings and `--demo fog` — hermes
+- 11.1 — frame codec, closed protocol types, docs/PROTOCOL.md and frame tests — hermes
+- 11.2 — relay server, hf_server binary and LAN discovery with loopback tests — hermes
+- 11.3 — NetClient/NetSession lockstep with input delay and the two-client 500-turn network test — hermes
+- 11.4 — menu, skirmish setup and lobby screens with chat — hermes
+- 11.5 — checksums, desync dump, waiting/drop handling and client net glue with flags — hermes
+- 11.6 — LAN discovery wired into hosting and menu browsing — hermes
 
 ## Blocked
 
@@ -82,3 +88,10 @@ cargo test -p hf_sim --test vision --test vision_sight --test vision_world
 cargo test -p hf_client --test app_fog
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo fog --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase11.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo fog
+cargo test -p hf_net --test network -- --nocapture
+cargo run -q -p hf_client -- --demo net
+cargo run -q -p hf_server -- --port 47800
+cargo run -q -p hf_client -- --net-host 47800
+cargo run -q -p hf_client -- --net-connect 127.0.0.1:47800
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client
+cargo test -p hf_client --test net_glue --test screens

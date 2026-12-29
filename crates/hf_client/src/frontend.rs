@@ -1,0 +1,326 @@
+//! Frontend state machine: main menu, skirmish setup and the multiplayer lobby.
+//!
+//! The frontend owns the lobby connection and the optional in-process relay while the
+//! user is in the menu/lobby; when the host starts the match it builds the shared
+//! starting world, wraps the connection in a [`hf_net::session::NetSession`] and hands
+//! an [`App`] back to the main loop.
+
+use std::time::Duration;
+
+use hf_net::client::NetClient;
+use hf_net::lan::{DiscoveryHandle, advertise};
+use hf_net::protocol::{ChatScope, ClientMsg, DEFAULT_PORT, LobbyState, RejectReason, ServerMsg};
+use hf_net::server::{ServerHandle, start_server};
+use hf_net::session::NetSession;
+use macroquad::prelude::{Color, KeyCode, draw_text, is_key_pressed};
+
+use crate::app::{App, Demo};
+use crate::net_play::{NET_INPUT_DELAY, data_hash_or_zero, net_game};
+use crate::screens::{lobby, menu, setup};
+
+/// Number of chat lines kept in memory (the lobby draws the last 8).
+const MAX_CHAT_LINES: usize = 200;
+
+/// Which frontend screen is showing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    Menu,
+    Setup,
+    Lobby,
+}
+
+/// An open lobby connection and the slot the server assigned to it.
+struct LobbyConn {
+    client: NetClient,
+    slot: u8,
+}
+
+/// Menu/setup/lobby state plus the live lobby connection and hosted relay.
+pub struct Frontend {
+    pub screen: Screen,
+    pub menu: menu::MenuState,
+    pub setup: setup::SetupState,
+    conn: Option<LobbyConn>,
+    server: Option<ServerHandle>,
+    discovery: Option<DiscoveryHandle>,
+    lobby: Option<LobbyState>,
+    chat: Vec<String>,
+    chat_input: String,
+    chat_focused: bool,
+    start_seed: Option<u64>,
+}
+
+impl Default for Frontend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Frontend {
+    /// Creates the frontend on the main menu.
+    pub fn new() -> Self {
+        Self {
+            screen: Screen::Menu,
+            menu: menu::MenuState::default(),
+            setup: setup::SetupState::default(),
+            conn: None,
+            server: None,
+            discovery: None,
+            lobby: None,
+            chat: Vec::new(),
+            chat_input: String::new(),
+            chat_focused: false,
+            start_seed: None,
+        }
+    }
+
+    /// Draws and handles the current frontend screen; returns an app when a game starts.
+    pub fn frame(&mut self, vp: (f32, f32)) -> Option<App> {
+        match self.screen {
+            Screen::Menu => {
+                self.menu_frame(vp);
+                None
+            }
+            Screen::Setup => self.setup_frame(vp),
+            Screen::Lobby => self.lobby_frame(vp),
+        }
+    }
+
+    fn menu_frame(&mut self, vp: (f32, f32)) {
+        match menu::draw_and_input(&mut self.menu, vp) {
+            menu::MenuAction::PlaySkirmish => self.screen = Screen::Setup,
+            menu::MenuAction::Host => self.host(DEFAULT_PORT),
+            menu::MenuAction::Join(address) => self.join(&address),
+            menu::MenuAction::RefreshLan => {
+                let hosts = hf_net::lan::browse(Duration::from_millis(400));
+                self.menu.lan = hosts
+                    .into_iter()
+                    .map(|host| {
+                        (
+                            format!("{} @ {}", host.name, host.addr),
+                            format!("{}:{}", host.addr, host.port),
+                        )
+                    })
+                    .collect();
+                self.menu.error = if self.menu.lan.is_empty() {
+                    Some("no LAN hosts found".to_owned())
+                } else {
+                    None
+                };
+            }
+            menu::MenuAction::Quit => std::process::exit(0),
+            menu::MenuAction::None => {}
+        }
+    }
+
+    fn setup_frame(&mut self, vp: (f32, f32)) -> Option<App> {
+        match setup::draw_and_input(&mut self.setup, vp) {
+            setup::SetupAction::Start => {
+                let mut app = App::new(Demo::Match);
+                app.clock.speed_permille = self.setup.settings.speed_permille.clamp(250, 4000);
+                Some(app)
+            }
+            setup::SetupAction::Back => {
+                self.screen = Screen::Menu;
+                None
+            }
+            setup::SetupAction::None => None,
+        }
+    }
+
+    fn player_name(&self) -> String {
+        let name = self.menu.name.trim();
+        if name.is_empty() {
+            "Player".to_owned()
+        } else {
+            name.to_owned()
+        }
+    }
+
+    fn host(&mut self, port: u16) {
+        match start_server(port).or_else(|_| start_server(0)) {
+            Ok(server) => {
+                let addr = format!("127.0.0.1:{}", server.local_port);
+                match NetClient::connect(&addr, &self.player_name(), data_hash_or_zero()) {
+                    Ok((client, slot)) => {
+                        self.discovery = advertise(server.local_port, &self.player_name()).ok();
+                        self.server = Some(server);
+                        self.begin_lobby(client, slot);
+                    }
+                    Err(error) => self.menu.error = Some(format!("connect {addr}: {error}")),
+                }
+            }
+            Err(error) => self.menu.error = Some(format!("host: {error}")),
+        }
+    }
+
+    fn join(&mut self, address: &str) {
+        let address = address.trim();
+        if address.is_empty() {
+            self.menu.error = Some("enter a server address first".to_owned());
+            return;
+        }
+        match NetClient::connect(address, &self.player_name(), data_hash_or_zero()) {
+            Ok((client, slot)) => self.begin_lobby(client, slot),
+            Err(error) => self.menu.error = Some(format!("join {address}: {error}")),
+        }
+    }
+
+    fn begin_lobby(&mut self, client: NetClient, slot: u8) {
+        self.conn = Some(LobbyConn { client, slot });
+        self.lobby = None;
+        self.chat.clear();
+        self.chat_input.clear();
+        self.chat_focused = false;
+        self.start_seed = None;
+        self.menu.error = None;
+        self.screen = Screen::Lobby;
+    }
+
+    fn leave_lobby(&mut self) {
+        self.conn = None;
+        self.server = None;
+        self.discovery = None;
+        self.lobby = None;
+        self.chat.clear();
+        self.chat_input.clear();
+        self.chat_focused = false;
+        self.start_seed = None;
+        self.screen = Screen::Menu;
+    }
+
+    fn send(&mut self, message: &ClientMsg) {
+        if let Some(conn) = self.conn.as_mut() {
+            let _ = conn.client.send(message);
+        }
+    }
+
+    fn slot_name(lobby: Option<&LobbyState>, slot: u8) -> String {
+        lobby
+            .and_then(|state| state.slots.get(usize::from(slot)))
+            .filter(|entry| !entry.name.is_empty())
+            .map(|entry| entry.name.clone())
+            .unwrap_or_else(|| format!("slot {slot}"))
+    }
+
+    fn lobby_frame(&mut self, vp: (f32, f32)) -> Option<App> {
+        enum Arrival {
+            Lobby(LobbyState),
+            Start(u64),
+            Chat(u8, String),
+            Reject(String),
+        }
+        let Some(conn) = self.conn.as_mut() else {
+            self.screen = Screen::Menu;
+            return None;
+        };
+        let mut arrivals = Vec::new();
+        for message in conn.client.poll() {
+            match message {
+                ServerMsg::Lobby { state } => arrivals.push(Arrival::Lobby(state)),
+                ServerMsg::Start { seed, .. } => arrivals.push(Arrival::Start(seed)),
+                ServerMsg::Chat { from, text, .. } => arrivals.push(Arrival::Chat(from, text)),
+                // The server assigns slots and rejects a client's attempt to change
+                // one; that is expected when a slot row is clicked, so do not chat it.
+                ServerMsg::Reject {
+                    reason: RejectReason::BadSlot,
+                } => {}
+                ServerMsg::Reject { reason } => {
+                    arrivals.push(Arrival::Reject(format!("{reason:?}")));
+                }
+                _ => {}
+            }
+        }
+        for arrival in arrivals {
+            match arrival {
+                Arrival::Start(seed) => self.start_seed = Some(seed),
+                Arrival::Lobby(state) => self.lobby = Some(state),
+                Arrival::Chat(from, text) => {
+                    let name = Self::slot_name(self.lobby.as_ref(), from);
+                    self.chat.push(format!("{name}: {text}"));
+                }
+                Arrival::Reject(reason) => {
+                    self.chat.push(format!("server: {reason}"));
+                }
+            }
+        }
+        if self.chat.len() > MAX_CHAT_LINES {
+            let excess = self.chat.len() - MAX_CHAT_LINES;
+            self.chat.drain(..excess);
+        }
+        if let Some(seed) = self.start_seed.take() {
+            return self.begin_match(seed);
+        }
+        let slot = self.conn.as_ref().map(|conn| conn.slot)?;
+        if self.chat_focused {
+            if is_key_pressed(KeyCode::Escape) {
+                self.chat_focused = false;
+                self.chat_input.clear();
+            }
+        } else if is_key_pressed(KeyCode::Enter) {
+            self.chat_focused = true;
+        }
+        let Some(state) = self.lobby.clone() else {
+            draw_text(
+                "Connecting to the lobby...",
+                vp.0 / 2.0 - 110.0,
+                vp.1 / 2.0,
+                24.0,
+                Color::new(0.9, 0.9, 0.85, 1.0),
+            );
+            return None;
+        };
+        let action = lobby::draw_and_input(
+            lobby::LobbyView {
+                state: &state,
+                me: slot,
+                chat: &self.chat,
+                input: &mut self.chat_input,
+                focused: self.chat_focused,
+            },
+            vp,
+        );
+        match action {
+            lobby::LobbyAction::None => {}
+            lobby::LobbyAction::Ready(ready) => self.send(&ClientMsg::Ready { ready }),
+            lobby::LobbyAction::SetSlot(slot) => self.send(&ClientMsg::SetSlot { slot }),
+            lobby::LobbyAction::Start => self.send(&ClientMsg::StartRequest),
+            lobby::LobbyAction::Leave => self.leave_lobby(),
+            lobby::LobbyAction::Chat(text) => {
+                let text = text.trim().to_owned();
+                if !text.is_empty() {
+                    self.send(&ClientMsg::Chat {
+                        scope: ChatScope::All,
+                        text,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// Builds the shared match world and the network session when the server starts.
+    fn begin_match(&mut self, seed: u64) -> Option<App> {
+        let conn = self.conn.take()?;
+        let names = self
+            .lobby
+            .as_ref()
+            .map(|state| {
+                state
+                    .slots
+                    .iter()
+                    .map(|slot| slot.name.clone())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let len = self.chat.len();
+        let recent = self.chat[len.saturating_sub(8)..].to_vec();
+        let game = net_game(seed);
+        let session = NetSession::new(game, conn.slot, NET_INPUT_DELAY, conn.client);
+        self.lobby = None;
+        self.chat.clear();
+        self.chat_input.clear();
+        self.chat_focused = false;
+        Some(App::from_net(session, names, recent))
+    }
+}

@@ -292,6 +292,9 @@ dependencies = [
 [[package]]
 name = "hf_server"
 version = "0.1.0"
+dependencies = [
+ "hf_net",
+]
 
 [[package]]
 name = "hf_sim"

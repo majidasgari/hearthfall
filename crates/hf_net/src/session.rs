@@ -1,12 +1,19 @@
-//! Local session: turn bundles in front of the game's fixed tick. Input is never
-//! applied to the world directly; [`LocalSession::submit`] queues the local
-//! player's commands for a later turn and [`LocalSession::step_tick`] hands the
-//! current turn's bundle to [`Game::step`] on its first tick.
+//! Local and networked sessions in front of the game's fixed tick. Input is never
+//! applied to the world directly; [`LocalSession::submit`] and
+//! [`NetSession::submit`] queue commands for a later turn, and the turn's bundle
+//! is handed to [`Game::step`] on its first tick.
+
+use std::collections::BTreeMap;
 
 use hf_ai::Game;
 use hf_core::PlayerId;
 use hf_core::consts::TURN_TICKS;
 use hf_sim::{Command, SimEvent, World};
+
+use crate::client::NetClient;
+use crate::protocol::{
+    CHECKSUM_EVERY_TURNS, ClientMsg, MAX_INPUT_DELAY, MIN_INPUT_DELAY, ServerMsg,
+};
 
 /// A local (single-player or in-process server) session over one [`Game`]. The
 /// session owns the turn clock: a turn lasts [`TURN_TICKS`] ticks, commands
@@ -113,282 +120,232 @@ impl LocalSession {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use hf_core::{EntityId, Pos};
-    use hf_sim::Order;
+/// What one [`NetSession::step_tick`] call did.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum StepOutcome {
+    /// The tick ran and advanced the world.
+    Ran,
+    /// The current turn's bundle has not arrived; the world was not touched.
+    WaitingForBundle,
+    /// The relay reported a checksum mismatch at this turn; the world was not
+    /// touched.
+    Desync(u32),
+}
 
-    fn stop() -> Command {
-        Command::Stop { units: Vec::new() }
-    }
+/// Lockstep state of a [`NetSession`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum NetStatus {
+    /// The relay is waiting for seat `slot` to submit the current turn.
+    Waiting(u8),
+    /// The relay reported a checksum mismatch at this turn.
+    Desync(u32),
+    /// The session is running normally.
+    Running,
+    /// The local seat was dropped from the match.
+    Ended,
+}
 
-    fn move_to(id: EntityId, to: Pos) -> Command {
-        Command::Move {
-            units: vec![id],
-            to,
-            queue: false,
+/// A lockstep session fed by a relay connection. Like [`LocalSession`] it owns
+/// the turn clock, but a turn's bundle is executed only after the relay has
+/// broadcast it; submissions are sent `delay` turns ahead of the turn being
+/// executed.
+pub struct NetSession {
+    game: Game,
+    local_slot: u8,
+    delay: u32,
+    client: NetClient,
+    turn: u32,
+    tick_in_turn: u32,
+    /// Local commands per target turn, sent when the current turn finishes.
+    queued: BTreeMap<u32, Vec<Command>>,
+    /// Bundles received from the relay, keyed by turn.
+    bundles: BTreeMap<u32, Vec<(u8, Command)>>,
+    desync: Option<u32>,
+    waiting_slot: Option<u8>,
+    ended: bool,
+}
+
+impl NetSession {
+    /// Creates a networked session. `delay` is clamped to the
+    /// `MIN_INPUT_DELAY..=MAX_INPUT_DELAY` range. The empty submissions for
+    /// turns `0..delay` are sent immediately; send errors are ignored because
+    /// the server repeats the wait for every later turn anyway.
+    pub fn new(game: Game, local_slot: u8, delay: u32, mut client: NetClient) -> Self {
+        let delay = delay.clamp(MIN_INPUT_DELAY, MAX_INPUT_DELAY);
+        for turn in 0..delay {
+            let _ = client.send(&ClientMsg::TurnCommands {
+                turn,
+                cmds: Vec::new(),
+            });
+        }
+        Self {
+            game,
+            local_slot,
+            delay,
+            client,
+            turn: 0,
+            tick_in_turn: 0,
+            queued: BTreeMap::new(),
+            bundles: BTreeMap::new(),
+            desync: None,
+            waiting_slot: None,
+            ended: false,
         }
     }
 
-    fn spawn_settler(world: &mut World, owner: PlayerId, pos: Pos) -> EntityId {
-        let def = world.data.unit_key("settler").expect("default settler");
-        world.spawn_unit(def, owner, pos).expect("settler spawns")
+    /// Queues the local player's commands for turn `turn + delay`. Commands
+    /// submitted more than once for the same target turn append in order.
+    pub fn submit(&mut self, cmds: Vec<Command>) {
+        let target = self.turn.saturating_add(self.delay);
+        self.queued.entry(target).or_default().extend(cmds);
     }
 
-    fn pos_of(session: &LocalSession, id: EntityId) -> Pos {
-        session
-            .world()
-            .entities
-            .get(id)
-            .expect("entity is alive")
-            .pos
-    }
-
-    fn order_of(session: &LocalSession, id: EntityId) -> Option<Order> {
-        let entity = session.world().entities.get(id).expect("entity is alive");
-        entity.unit.as_ref().map(|unit| unit.order)
-    }
-
-    #[test]
-    fn new_starts_at_turn_zero_with_two_turn_delay() {
-        let mut session = LocalSession::new(Game::new(1), PlayerId(1));
-        assert_eq!(session.turn(), 0);
-        assert_eq!(session.tick_in_turn(), 0);
-        assert_eq!(session.local_player(), PlayerId(1));
-        assert_eq!(session.world().tick, 0);
-        assert_eq!(session.game().world.tick, 0);
-
-        session.submit(vec![stop()]);
-        assert_eq!(session.pending_bundle_len(0), 0);
-        assert_eq!(session.pending_bundle_len(1), 0);
-        assert_eq!(session.pending_bundle_len(2), 1);
-        assert_eq!(session.pending_bundle_len(3), 0);
-        assert_eq!(session.pending_bundle_len(99), 0);
-    }
-
-    #[test]
-    fn advance_turn_runs_exactly_turn_ticks_and_wraps() {
-        let mut session = LocalSession::new(Game::new(2), PlayerId(0));
-        let mut events = Vec::new();
-        let start_tick = session.world().tick;
-
-        session.advance_turn(&mut events);
-        assert_eq!(session.world().tick, start_tick + TURN_TICKS);
-        assert_eq!(session.turn(), 1);
-        assert_eq!(session.tick_in_turn(), 0);
-
-        session.advance_turn(&mut events);
-        assert_eq!(session.world().tick, start_tick + 2 * TURN_TICKS);
-        assert_eq!(session.turn(), 2);
-        assert_eq!(session.tick_in_turn(), 0);
-
-        // Three single ticks stay in turn 2; the fourth wraps to turn 3.
-        for expected in 1..TURN_TICKS {
-            session.step_tick(&mut events);
-            assert_eq!(session.turn(), 2);
-            assert_eq!(session.tick_in_turn(), expected);
-            assert_eq!(session.world().tick, 2 * TURN_TICKS + expected);
+    /// Runs one simulation tick. The first tick of a turn requires that turn's
+    /// bundle; the remaining ticks step without commands. When the turn
+    /// finishes, the local commands for `turn + delay` (possibly empty) and a
+    /// checksum every [`CHECKSUM_EVERY_TURNS`] turns are sent.
+    pub fn step_tick(&mut self, events: &mut Vec<SimEvent>) -> StepOutcome {
+        if let Some(turn) = self.desync {
+            return StepOutcome::Desync(turn);
         }
-        session.step_tick(&mut events);
-        assert_eq!(session.turn(), 3);
-        assert_eq!(session.tick_in_turn(), 0);
-        assert_eq!(session.world().tick, 3 * TURN_TICKS);
-    }
-
-    #[test]
-    fn submitted_commands_start_at_the_first_tick_of_turn_two() {
-        let mut world = World::new(7);
-        let start = Pos::new(1500, 2500);
-        let id = spawn_settler(&mut world, PlayerId(0), start);
-        let mut session = LocalSession::new(Game::from_world(world), PlayerId(0));
-        let mut events = Vec::new();
-
-        session.submit(vec![Command::Move {
-            units: vec![id],
-            to: Pos::new(2500, 2500),
-            queue: false,
-        }]);
-
-        // Turns 0 and 1 (ticks 0..=7) must not execute the command.
-        for tick in 0..(2 * TURN_TICKS) {
-            session.step_tick(&mut events);
-            assert_eq!(
-                pos_of(&session, id),
-                start,
-                "the settler must not move on tick {tick}"
-            );
+        if self.tick_in_turn == 0 {
+            let Some(bundle) = self.bundles.remove(&self.turn) else {
+                return StepOutcome::WaitingForBundle;
+            };
+            let cmds: Vec<(PlayerId, Command)> = bundle
+                .into_iter()
+                .map(|(slot, cmd)| (PlayerId(slot), cmd))
+                .collect();
+            self.game.step(&cmds, events);
+        } else {
+            self.game.step(&[], events);
         }
-        assert_eq!(session.world().tick, 8);
-        assert_eq!(session.turn(), 2);
-        assert_eq!(session.tick_in_turn(), 0);
-        assert_eq!(session.pending_bundle_len(2), 1);
-
-        // Tick 8 is the first tick of turn 2: the Move applies, A* returns the next
-        // tile centre (2500, 2500) and the settler (speed 900 -> 45 position units
-        // per tick) takes its first step east toward it.
-        session.step_tick(&mut events);
-        assert_eq!(session.world().tick, 9);
-        assert_eq!(session.turn(), 2);
-        assert_eq!(session.tick_in_turn(), 1);
-        assert_eq!(session.pending_bundle_len(2), 0);
-        assert_eq!(pos_of(&session, id), Pos::new(start.x + 45, start.y));
-        assert_eq!(
-            order_of(&session, id),
-            Some(Order::Move {
-                to: Pos::new(2500, 2500)
-            })
-        );
+        self.tick_in_turn += 1;
+        if self.tick_in_turn >= TURN_TICKS {
+            self.tick_in_turn = 0;
+            let finished = self.turn;
+            self.turn = self.turn.saturating_add(1);
+            let target = finished.saturating_add(self.delay);
+            let cmds = self.queued.remove(&target).unwrap_or_default();
+            let _ = self
+                .client
+                .send(&ClientMsg::TurnCommands { turn: target, cmds });
+            if finished.is_multiple_of(CHECKSUM_EVERY_TURNS) {
+                let hash = self.game.checksum();
+                let _ = self.client.send(&ClientMsg::Checksum {
+                    turn: finished,
+                    hash,
+                });
+            }
+        }
+        StepOutcome::Ran
     }
 
-    #[test]
-    fn turns_without_commands_still_advance_the_world() {
-        let mut session = LocalSession::new(Game::new(11), PlayerId(0));
-        let mut events = Vec::new();
-        let checksum_at_start = session.game().checksum();
+    /// Runs up to [`TURN_TICKS`] ticks; returns `false` as soon as a tick is
+    /// blocked by a missing bundle or a reported desync.
+    pub fn advance_turn(&mut self, events: &mut Vec<SimEvent>) -> bool {
+        for _ in 0..TURN_TICKS {
+            if self.step_tick(events) != StepOutcome::Ran {
+                return false;
+            }
+        }
+        true
+    }
 
-        session.advance_turn(&mut events);
-        assert_eq!(session.turn(), 1);
-        assert_eq!(session.tick_in_turn(), 0);
-        assert_eq!(session.world().tick, TURN_TICKS);
-        assert_ne!(session.game().checksum(), checksum_at_start);
-        assert!(events.is_empty());
+    /// The turn currently being executed.
+    pub fn turn(&self) -> u32 {
+        self.turn
+    }
 
-        for turn in 1..5 {
-            session.advance_turn(&mut events);
-            assert_eq!(session.turn(), turn + 1);
-            assert_eq!(session.tick_in_turn(), 0);
-            assert_eq!(session.world().tick, (turn + 1) * TURN_TICKS);
-            assert!(events.is_empty());
+    /// Tick index within the current turn, in `0..TURN_TICKS`.
+    pub fn tick_in_turn(&self) -> u32 {
+        self.tick_in_turn
+    }
+
+    /// Read-only view of the simulation world.
+    pub fn world(&self) -> &World {
+        &self.game.world
+    }
+
+    /// Read-only view of the game shell that owns the world.
+    pub fn game(&self) -> &Game {
+        &self.game
+    }
+
+    /// The seat this session's commands are submitted for.
+    pub fn local_slot(&self) -> u8 {
+        self.local_slot
+    }
+
+    /// The clamped input delay, in turns.
+    pub fn delay(&self) -> u32 {
+        self.delay
+    }
+
+    /// Read-only access to the underlying connection.
+    pub fn client(&self) -> &NetClient {
+        &self.client
+    }
+
+    /// Mutable access to the connection, for polling and lobby/chat sending.
+    pub fn client_mut(&mut self) -> &mut NetClient {
+        &mut self.client
+    }
+
+    /// Applies relay messages: bundles are buffered by turn, a desync and a
+    /// waiting seat are remembered, and a drop of the local seat ends the
+    /// session. Lobby, start, chat, reject and pong messages are ignored.
+    pub fn handle_messages(&mut self, msgs: Vec<ServerMsg>) {
+        for msg in msgs {
+            match msg {
+                ServerMsg::TurnBundle { turn, cmds } => {
+                    self.waiting_slot = None;
+                    if turn >= self.turn {
+                        self.bundles.entry(turn).or_insert(cmds);
+                    }
+                }
+                ServerMsg::Desync { turn } => {
+                    self.desync.get_or_insert(turn);
+                }
+                ServerMsg::Waiting { slot } => {
+                    self.waiting_slot = Some(slot);
+                }
+                ServerMsg::Dropped { slot, .. } => {
+                    if slot == self.local_slot {
+                        self.ended = true;
+                    }
+                }
+                ServerMsg::Catchup { bundles, .. } => {
+                    for (turn, cmds) in bundles {
+                        if turn >= self.turn {
+                            self.bundles.entry(turn).or_insert(cmds);
+                        }
+                    }
+                }
+                ServerMsg::Welcome { .. }
+                | ServerMsg::Lobby { .. }
+                | ServerMsg::Start { .. }
+                | ServerMsg::Chat { .. }
+                | ServerMsg::Reject { .. }
+                | ServerMsg::Pong { .. } => {}
+            }
         }
     }
 
-    #[test]
-    fn multiple_submits_append_and_consumption_empties_the_bundle() {
-        let mut session = LocalSession::new(Game::new(12), PlayerId(0));
-        let mut events = Vec::new();
-
-        session.submit(vec![stop(), stop()]);
-        session.submit(vec![stop()]);
-        assert_eq!(session.pending_bundle_len(2), 3);
-        assert_eq!(session.pending_bundle_len(3), 0);
-
-        session.advance_turn(&mut events);
-        assert_eq!(
-            session.pending_bundle_len(2),
-            3,
-            "turn 2 has not started yet"
-        );
-        session.advance_turn(&mut events);
-        assert_eq!(session.turn(), 2);
-        assert_eq!(session.pending_bundle_len(2), 3);
-
-        session.step_tick(&mut events);
-        assert_eq!(session.pending_bundle_len(2), 0);
-        assert_eq!(session.pending_bundle_len(3), 0);
-    }
-
-    #[test]
-    fn commands_in_one_bundle_apply_in_submission_order() {
-        let first = Pos::new(3000, 1000);
-        let second = Pos::new(1000, 3000);
-        let mut world = World::new(21);
-        let id = spawn_settler(&mut world, PlayerId(0), Pos::new(1000, 1000));
-        let mut session = LocalSession::with_input_delay(Game::from_world(world), PlayerId(0), 0);
-        let mut events = Vec::new();
-
-        session.submit(vec![move_to(id, first)]);
-        session.submit(vec![move_to(id, second)]);
-        assert_eq!(session.pending_bundle_len(0), 2);
-
-        session.step_tick(&mut events);
-        assert_eq!(session.pending_bundle_len(0), 0);
-        // The second Move overwrote the first order before movement ran.
-        assert_eq!(order_of(&session, id), Some(Order::Move { to: second }));
-    }
-
-    #[test]
-    fn zero_input_delay_executes_on_the_next_tick_zero() {
-        let start = Pos::new(1000, 1000);
-        let mut world = World::new(17);
-        let id = spawn_settler(&mut world, PlayerId(1), start);
-        let mut session = LocalSession::with_input_delay(Game::from_world(world), PlayerId(1), 0);
-        let mut events = Vec::new();
-
-        session.advance_turn(&mut events);
-        assert_eq!(session.turn(), 1);
-        assert_eq!(session.tick_in_turn(), 0);
-
-        session.submit(vec![move_to(id, Pos::new(start.x + 900, start.y))]);
-        assert_eq!(session.pending_bundle_len(0), 0);
-        assert_eq!(session.pending_bundle_len(1), 1);
-        assert_eq!(session.pending_bundle_len(2), 0);
-
-        session.step_tick(&mut events);
-        assert_eq!(session.pending_bundle_len(1), 0);
-        assert_eq!(pos_of(&session, id), Pos::new(start.x + 45, start.y));
-    }
-
-    #[test]
-    fn bundles_for_different_turns_keep_their_order() {
-        let start = Pos::new(1500, 1500);
-        let first = Pos::new(2500, 1500);
-        let second = Pos::new(1500, 2500);
-        let mut world = World::new(31);
-        let id = spawn_settler(&mut world, PlayerId(0), start);
-        let mut session = LocalSession::new(Game::from_world(world), PlayerId(0));
-        let mut events = Vec::new();
-
-        // Turn 0 schedules for turn 2; turn 1 schedules for turn 3.
-        session.submit(vec![move_to(id, first)]);
-        session.advance_turn(&mut events);
-        assert_eq!(session.turn(), 1);
-        session.submit(vec![move_to(id, second)]);
-        assert_eq!(session.pending_bundle_len(2), 1);
-        assert_eq!(session.pending_bundle_len(3), 1);
-        session.advance_turn(&mut events);
-
-        // Turn 2: the first bundle executes on its first tick.
-        assert_eq!(session.turn(), 2);
-        assert_eq!(session.tick_in_turn(), 0);
-        session.step_tick(&mut events);
-        assert_eq!(session.pending_bundle_len(2), 0);
-        assert_eq!(session.pending_bundle_len(3), 1);
-        assert_eq!(order_of(&session, id), Some(Order::Move { to: first }));
-        assert_eq!(pos_of(&session, id), Pos::new(start.x + 45, start.y));
-
-        // Finish turn 2 without touching turn 3's bundle yet.
-        for _ in 1..TURN_TICKS {
-            session.step_tick(&mut events);
+    /// Current lockstep state; a recorded desync outranks everything else.
+    pub fn status(&self) -> NetStatus {
+        if let Some(turn) = self.desync {
+            NetStatus::Desync(turn)
+        } else if self.ended {
+            NetStatus::Ended
+        } else if let Some(slot) = self.waiting_slot {
+            NetStatus::Waiting(slot)
+        } else {
+            NetStatus::Running
         }
-        assert_eq!(session.turn(), 3);
-        assert_eq!(session.tick_in_turn(), 0);
-        assert_eq!(session.pending_bundle_len(3), 1);
-        assert_eq!(order_of(&session, id), Some(Order::Move { to: first }));
-
-        // Turn 3: the second bundle executes and replaces the order.
-        session.step_tick(&mut events);
-        assert_eq!(session.pending_bundle_len(3), 0);
-        assert_eq!(order_of(&session, id), Some(Order::Move { to: second }));
-    }
-
-    #[test]
-    fn submitting_mid_turn_targets_current_turn_plus_delay() {
-        let mut session = LocalSession::new(Game::new(23), PlayerId(0));
-        let mut events = Vec::new();
-        session.step_tick(&mut events);
-        assert_eq!(session.turn(), 0);
-        assert_eq!(session.tick_in_turn(), 1);
-
-        session.submit(vec![stop()]);
-        assert_eq!(session.pending_bundle_len(0), 0);
-        assert_eq!(session.pending_bundle_len(1), 0);
-        assert_eq!(session.pending_bundle_len(2), 1);
-
-        let mut zero = LocalSession::with_input_delay(Game::new(24), PlayerId(0), 0);
-        zero.step_tick(&mut events);
-        zero.submit(vec![stop()]);
-        assert_eq!(zero.pending_bundle_len(0), 1);
-        assert_eq!(zero.pending_bundle_len(1), 0);
     }
 }
+
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod tests;

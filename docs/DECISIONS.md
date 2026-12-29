@@ -348,3 +348,66 @@
 - 2026-12-29 — tasks 10.2 — pings live for 1.5 s = 30 simulation ticks; a ping stamped at `t` is active while `now - t <= 30` (age 0..=30 inclusive, matching the 20-tick inclusive window of `Alerts`), `Pings::add` prunes entries older than 30 ticks relative to the new ping, and `active(tick)` returns positions in insertion order. `P` places a ping at the hovered tile (current world tick) via `App::place_ping`; the frame loop draws `app.pings.active(tick)` with `minimap.draw_pings` after the minimap. `P` is also the command-panel hotkey for slot 9 (palisade when a builder is selected); the spec assigns `P` to pings without saying how to resolve the overlap, so `place_ping` asks the panel which buttons it currently shows: while an enabled slot-9 button is present the key belongs to the panel (a ping press never issues a build/train/research command), otherwise it places a ping. During placement mode `P` was already consumed by the placement input and places no ping.
 - 2026-12-29 — tasks 10.2 — `--demo fog`: 48x48 grass map, seed 0; player 0 has a hall at top-left (8,8), settlers at (10,12), (11,12), (10,13) and outriders at (12,11), (13,11); player 1 has a hall at (34,34), levy at (33,33), (34,33) and a watchtower at (24,24). On the first tick of turn 0 the app submits `Command::Move` for both outriders to `FOG_MOVE = (22_500, 24_500)` (tile (22,24)); the 2-turn input delay with TURN_TICKS = 4 executes it on the first tick of turn 2 (pre-tick 8). Camera focus is pos (17_000, 17_000) at zoom 1.2. The summary counts `is_visible` tiles as `visible` and `is_explored` tiles as `explored` (explored includes visible), total `w*h`; the 600-frame run prints `demo fog: visible 566 explored 746 total 2304` and takes `docs/screenshots/phase11.png`.
 - 2026-12-29 — tasks 10.1/10.2 — structural changes to stay under the 400-line limit: vision helpers moved to `hf_sim/src/world_vision.rs`; `hf_client/src/app_select.rs` holds click/box selection (moved out of `app.rs`); `hf_client/src/app_fog.rs` holds ping input, the fog script and the fog-demo constructor tuple; `render/entities.rs` tests moved verbatim to `render/entities_tests.rs` (included by `mod tests`) and `draw_units` takes a `UnitFrame { me, atlas, cam, vp, selection, positions, anim_ms }` struct instead of eight arguments. Tests: `hf_sim/tests/vision.rs`, `vision_sight.rs`, `vision_world.rs`, `hf_client/tests/app_fog.rs`, plus unit tests in `render/fog.rs`, `render/minimap.rs`, `render/last_seen.rs`, `pings.rs` and `fog_demo.rs`.
+- 2026-12-29 — tasks 11.1–11.6 — framing/protocol: `frame` exposes `encode_frame`/`decode_frame` (incremental:
+  `Ok(None)` until a whole frame is buffered)/`read_frame`/`write_frame` with
+  `FrameError::{Io, TooLarge, Truncated, Postcard}`; a clean EOF at a frame boundary is `Truncated` too.
+  Protocol types derive `Clone, Debug, PartialEq, Eq, Serialize, Deserialize`; helper additions
+  `MIN_INPUT_DELAY`/`DEFAULT_INPUT_DELAY`/`is_valid_input_delay`, `LobbyState::new(host)` and
+  `LobbySlot::empty(team, colour)` were added without touching the closed enums. Postcard enum order is
+  part of the wire format (docs/PROTOCOL.md).
+- 2026-12-29 — task 11.2 — relay: host = lowest occupied slot (the first connection gets slot 0 and its
+  `Welcome` is sent before the first `Lobby` broadcast); tokens are non-zero monotonic per-seat values kept
+  for reconnects; Hello validation runs Version → DataHash → Token → Starting → NameTaken → Full, duplicate
+  names compare case-insensitively and empty names count as names. `SetSlot` can never move a connection: a
+  different seat yields `Reject(BadSlot)` and keeps the connection open; a bad token yields `Reject(Token)`
+  and closes. The relay picks the match seed from its own non-deterministic source (clock + counter) and
+  only has to send the same value to everyone. `drop_slot(slot, turn)` frees the lobby seat, broadcasts
+  `Dropped`, excludes the seat from `turn` onward (future drops still require earlier submissions) and
+  re-runs bundle release. In-progress disconnect/`Leave` sends `Waiting` and keeps the seat required until
+  `drop_slot`; there is no 60 s auto-drop in the server (the grace clock is host/UI-side;
+  `DISCONNECT_GRACE_SECONDS` is a UI constant). Bundle release stops rather than emitting empty bundles
+  when no active seats remain. `PauseRequest` is accepted from the host and ignored (pause = host stops
+  submitting); `Chat` scope Spectators is dropped because v1 has no spectator seats;
+  `LobbySlot::ping_ms` stays 0 because the relay does not time round trips (clients measure RTT with
+  `NetClient::ping_ms`). The server is split into server.rs + server/{state,turns}.rs, tests into
+  tests/{server,server_turns,lan}.rs + tests/server_support/mod.rs, and hf_server gained the hf_net
+  dependency.
+- 2026-12-29 — tasks 11.3–11.5 — `NetClient::connect` performs Hello/Welcome synchronously (`Reject` →
+  `io::Error`), sets TCP_NODELAY, then runs reader/writer threads; `poll` drains queued `ServerMsg`s and
+  sends an automatic `Ping` about once per second (ids start at `1 << 31` so manual ids cannot collide);
+  `ping_ms` is the last matching `Pong`'s RTT; `Drop` shuts the socket down so both threads exit; `send`
+  returns `BrokenPipe` after EOF and `connect_with_token` supports reconnect. `NetSession` clamps delay to
+  2..=6, sends empty `TurnCommands` for turns `0..D` in `new`, queues submitted commands by target turn
+  `T+D`, sends `TurnCommands{T+D}` (empty allowed) and `Checksum{T}` (when `T % 20 == 0`) as turn `T`
+  completes, executes only buffered bundles (first bundle per turn wins, stale ones ignored); status is
+  Desync > Ended > Waiting > Running; `Waiting` remembers the latest slot and any `TurnBundle` clears it;
+  `Dropped{slot == local}` → Ended; `Catchup` bundles are buffered. The parent wraps both session kinds in
+  `ClientSession` and keeps the `LocalSession` API intact; the inline LocalSession tests moved verbatim to
+  `src/session_tests.rs`. The app pumps the NetClient in `App::sim_tick`, records chat lines (log capped at
+  200), writes `logs/desync_<turn>_slot<slot>.txt` (Debug World + checksum) and freezes the simulation on
+  `Desync`, shows WAITING for a `Waiting` slot, and has in-game chat (Enter focus, Escape close, Enter
+  send, All scope). Reconnect/Catchup exists in protocol/server/NetClient but the app does not
+  auto-reconnect; no UI key was specified for it. The protocol's `Start` carries no delay field, so each peer picks its own delay locally; the GUI uses the default 2 (and `NetSession::new` accepts any 2..=6, which the network test and smoke runs set to 2).
+- 2026-12-29 — tasks 11.3–11.6 — headless flags run before any window is created: `--demo net` starts an
+  in-process relay and two loopback clients and prints `demo net: turn 500 checksum <h>`; `--net-host
+  <port>` starts a relay plus local host client and `--net-connect <addr>` joins it, both auto-ready, the
+  host sends `SetSettings`/`StartRequest` once two occupied humans are ready, both play the same
+  500-turn scripted match (a Move for the local player's own units every 10 turns) and print
+  `net match: turn 500 checksum <h>`; the host keeps the relay up 2 s after reaching turn 500 so the guest
+  can finish. Every peer builds the shared start world from the seed alone (`net_game(seed)`: a hall and
+  two settlers for each of the 8 slots on the 64x64 default map), so both sides are identical regardless
+  of lobby size. Headless modes do not create the macroquad window; the normal launch shows the menu and
+  `--demo <name>` still opens a demo directly. `--net-*` are smoke modes only; real play uses the menu
+  (Host advertises the actual port on LAN, Join uses the typed address or a LAN row, Refresh LAN calls
+  `browse` for 400 ms). Setup Start launches the existing match demo at the chosen speed; Setup is
+  otherwise a placeholder. Lobby slot clicks send `SetSlot`; the resulting server `BadSlot` rejection is
+  ignored in the lobby chat. The host tries `DEFAULT_PORT` and falls back to an ephemeral port.
+- 2026-12-29 — task 11.6 — LAN discovery payload `HEARTHFALL|<PROTOCOL_VERSION>|<port>|<name>`; names are
+  sanitised (`|` and control chars → space, at most 64 chars); parsers reject wrong prefix/protocol, port
+  0, empty or overlong names; browse results are deduped and sorted by (name, port, addr) and a bind
+  failure returns an empty list. `advertise`/`advertise_to` spawn a thread that sends immediately then
+  every second (20 ms stop slices; send errors are retried; `set_broadcast` errors are ignored so a
+  machine with no network still gets a live handle); `DiscoveryHandle::drop` stops and joins the thread.
+  `browse_on`/`advertise_to` are public loopback test hooks; tests/lan.rs covers payload/dedupe on
+  127.0.0.1. The menu's LAN list is populated only on Refresh LAN, and a hosting client advertises its
+  actual port.
