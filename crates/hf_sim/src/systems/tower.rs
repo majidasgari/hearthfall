@@ -191,6 +191,9 @@ fn pick_target(
         {
             continue;
         }
+        if world.is_stationary_stealthed(entity.id) {
+            continue;
+        }
         let class = if world.data.unit(entity.def).is_some() {
             0
         } else if world.data.building(entity.def).is_some() {

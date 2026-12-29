@@ -46,10 +46,19 @@ pub(crate) fn research_command(
     if !world.tech_available(issuer, def) {
         return false;
     }
+    let cost = world.tech_cost(issuer, tech);
+    let free_abbey = (world
+        .data
+        .building(tech.building)
+        .is_some_and(|building| building.key == "abbey"))
+        && world.free_first_abbey_tech(issuer);
     let Some(player) = world.players.get_mut(issuer.index()) else {
         return false;
     };
-    deduct(&mut player.resources, &tech.cost);
+    deduct(&mut player.resources, &cost);
+    if free_abbey {
+        player.free_abbey_tech_used = true;
+    }
     let Some(state) = world
         .entities
         .get_mut(building)
@@ -58,7 +67,23 @@ pub(crate) fn research_command(
         return false;
     };
     state.research = Some((def, ticks));
+    state.research_paid = cost;
+    state.research_free = free_abbey;
     true
+}
+
+/// Gives back the free-first-Abbey-tech bonus when `building` is researching
+/// with that bonus, so cancelling or removing it does not lose the bonus.
+pub(crate) fn release_free_abbey_research(world: &mut World, building: EntityId) {
+    let Some(owner) = world.entities.get(building).and_then(|entity| {
+        let state = entity.building.as_ref()?;
+        (state.research.is_some() && state.research_free).then_some(entity.owner)
+    }) else {
+        return;
+    };
+    if let Some(player) = world.players.get_mut(owner.index()) {
+        player.free_abbey_tech_used = false;
+    }
 }
 
 /// `CancelQueue` dispatch: slot 0 cancels an active research when the training
@@ -89,15 +114,17 @@ pub(crate) fn cancel_research(world: &mut World, issuer: PlayerId, building: Ent
     if entity.owner != issuer {
         return false;
     }
-    let Some((def, _)) = entity.building.as_ref().and_then(|state| state.research) else {
+    let Some(paid) = entity
+        .building
+        .as_ref()
+        .and_then(|state| state.research.map(|_| state.research_paid))
+    else {
         return false;
     };
-    let Some(tech) = world.data.tech(def) else {
-        return false;
-    };
+    release_free_abbey_research(world, building);
     if let Some(player) = world.players.get_mut(issuer.index()) {
         for resource in COMPONENTS {
-            player.resources[resource.index()] += tech.cost.get(resource);
+            player.resources[resource.index()] += paid.get(resource);
         }
     }
     if let Some(state) = world
@@ -106,6 +133,8 @@ pub(crate) fn cancel_research(world: &mut World, issuer: PlayerId, building: Ent
         .and_then(|entity| entity.building.as_mut())
     {
         state.research = None;
+        state.research_paid = hf_data::Cost::default();
+        state.research_free = false;
     }
     true
 }

@@ -44,6 +44,8 @@ fn effect(stat: Stat, op: Op, value: i32) -> Effect {
         op,
         value,
         tags: Vec::new(),
+        era: 0,
+        res: String::new(),
     }
 }
 

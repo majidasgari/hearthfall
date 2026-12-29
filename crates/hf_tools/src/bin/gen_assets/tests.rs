@@ -39,7 +39,7 @@ fn loaded_frames() -> BTreeMap<(u8, String), Frame> {
 fn two_runs_are_identical_and_png_is_upright() {
     let (a, b) = (Temp::new(), Temp::new());
     let (ra, rb) = (generate(&a.0).unwrap(), generate(&b.0).unwrap());
-    assert_eq!((ra.frames, ra.sounds), (4635, 24));
+    assert_eq!((ra.frames, ra.sounds), (6555, 24));
     assert_eq!(
         (ra.atlas_w, ra.atlas_h, ra.bytes),
         (rb.atlas_w, rb.atlas_h, rb.bytes)
@@ -110,10 +110,10 @@ struct AtlasEntry {
 #[test]
 fn frame_keys_sizes_and_packing_match_contract() {
     let frames = loaded_frames();
-    assert_eq!(frames.len(), 4635);
+    assert_eq!(frames.len(), 6555);
     let atlas = pack(&frames).unwrap();
     assert!((1..=4096).contains(&atlas.w) && (1..=4096).contains(&atlas.h));
-    assert_eq!(atlas.frames.len(), 4635);
+    assert_eq!(atlas.frames.len(), 6555);
     for key in [
         "unit/settler/idle/0/0",
         "unit/horsebow/attack/7/2",
@@ -128,7 +128,7 @@ fn frame_keys_sizes_and_packing_match_contract() {
     }
     let parsed: AtlasFile = toml::from_str(&atlas.toml).unwrap();
     assert_eq!(parsed.image, "atlas.png");
-    assert_eq!(parsed.frame.len(), 4635);
+    assert_eq!(parsed.frame.len(), 6555);
     for (p, e) in atlas.frames.iter().zip(&parsed.frame) {
         assert_eq!(
             (
@@ -185,6 +185,28 @@ fn frame_keys_sizes_and_packing_match_contract() {
             "{key} white letter"
         );
     }
+}
+
+#[test]
+fn saved_repo_atlas_has_idle_frames_for_every_unit_def() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/sprites/atlas.toml");
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
+    let atlas: AtlasFile = toml::from_str(&text).unwrap();
+    assert!(!atlas.frame.is_empty(), "saved atlas has no frames");
+    let keys: BTreeSet<&str> = atlas.frame.iter().map(|entry| entry.key.as_str()).collect();
+    let data = hf_data::load_default().unwrap();
+    let mut checked = 0usize;
+    for unit in data.units() {
+        checked += 1;
+        let prefix = format!("unit/{}/idle/", unit.key);
+        assert!(
+            keys.iter().any(|key| key.starts_with(&prefix)),
+            "saved atlas missing idle frames for unit {}",
+            unit.key
+        );
+    }
+    assert!(checked > 0, "no unit definitions loaded");
 }
 
 #[test]

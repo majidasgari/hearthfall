@@ -197,6 +197,7 @@ impl World {
         for (issuer, cmd) in cmds {
             apply::apply_command(self, *issuer, cmd, events);
         }
+        systems::faction::run(self);
         systems::garrison::run(self);
         systems::target::run(self);
         systems::movement::plan(self);
@@ -250,7 +251,13 @@ impl World {
             return 0;
         };
         if let Some(unit) = self.data.unit(entity.def) {
-            return self.unit_stat(entity.owner, unit, Stat::SpeedPermille);
+            let speed = self.unit_stat(entity.owner, unit, Stat::SpeedPermille);
+            if let Some(state) = entity.unit.as_ref()
+                && state.slow_ticks > 0
+            {
+                return (i64::from(speed) * i64::from(state.slow_permille) / 1000) as i32;
+            }
+            return speed;
         }
         match self.data.node(entity.def) {
             Some(node)
@@ -377,6 +384,7 @@ fn default_data() -> GameData {
                 building_ids: BTreeMap::new(),
                 node_ids: BTreeMap::new(),
                 tech_ids: BTreeMap::new(),
+                faction_ids: BTreeMap::new(),
             })
         })
         .clone()

@@ -160,7 +160,8 @@ fn process_unit(world: &mut World, id: EntityId) {
     // Outbound to the far building.
     if reached(unit_pos, &far) {
         let distance = tile_distance(home.pos, far.pos).max(MIN_DISTANCE_TILES);
-        let amount = i64::from(distance) * GOLD_PER_TILE;
+        let permille = i64::from(world.trade_gold_permille(owner).max(0));
+        let amount = i64::from(distance) * GOLD_PER_TILE * permille / 1000;
         credit_gold(world, owner, amount);
         if let Some(unit) = world.entities.get_mut(id).and_then(|e| e.unit.as_mut()) {
             unit.trade_far = Some(far_id);

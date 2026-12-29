@@ -241,6 +241,9 @@ fn acquire(world: &World, me: EntityId, info: &UnitInfo) -> Option<EntityId> {
         {
             continue;
         }
+        if world.is_stationary_stealthed(entity.id) {
+            continue;
+        }
         if convert && (entity.unit.is_none() || entity.resource.is_some()) {
             continue;
         }

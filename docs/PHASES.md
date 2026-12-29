@@ -7,11 +7,11 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 |---|---|---|---|---|
 | 01 | 0.1 | M0 setup | specs/phase01_m0.md | done `979332d` |
 | 02 | 1.1–1.4 | M1 core | specs/phase02_m1_core.md | done `1e225bc` |
-| 03 | 2.1–2.3 | M2 window, iso terrain, camera, minimap | specs/phase03_m2_window_map.md | done (pending commit) |
-| 04 | 3.1–3.2 | M3 data definitions, validator, gen_assets, atlas | specs/phase04_m3_data_assets.md | done (pending commit) |
-| 05 | 4.1–4.3 | M4 units through the command pipeline | specs/phase05_m4_units_pipeline.md | done (pending commit) |
+| 03 | 2.1–2.3 | M2 window, iso terrain, camera, minimap | specs/phase03_m2_window_map.md | done `7d9b8e5` |
+| 04 | 3.1–3.2 | M3 data definitions, validator, gen_assets, atlas | specs/phase04_m3_data_assets.md | done `ac5b61e` |
+| 05 | 4.1–4.3 | M4 units through the command pipeline | specs/phase05_m4_units_pipeline.md | done `91cd688` |
 | 06 | 5.1–5.4 | M5 pathfinding | specs/phase06_m5_pathfinding.md | done `c029843` |
-| 07 | 6.1–6.4 | M6 economy | specs/phase07_m6_economy.md | in progress |
+| 07 | 6.1–6.4 | M6 economy | specs/phase07_m6_economy.md | done `138ba62` (incl. review fixes) |
 | 08 | 7.1–7.4 | M7 building | specs/phase08_m7_building.md | done `544c465` |
 | 09 | 8.1–8.3 | M8 eras and technology | specs/phase09_m8_eras_tech.md | done `5262e4f` |
 | 10 | 9.1–9.5 | M9 combat | specs/phase10_m9_combat.md | done `bb28a07` |
@@ -20,7 +20,7 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 | 13 | 12.1–12.4 | M12 fortifications and siege | specs/phase13_m12_fortifications.md | done `31cdf3e` |
 | 14 | 13.1–13.4 | M13 naval | specs/phase14_m13_naval.md | done `8548a27` |
 | 15 | 14.1–14.5 | M14 support systems | specs/phase15_m14_support.md | done `a748d15` |
-| 16 | 15.1–15.9 | M15 factions | specs/phase16_m15_factions.md | written |
+| 16 | 15.1–15.9 | M15 factions | specs/phase16_m15_factions.md | in-review-done |
 | 17 | 16.1–16.9 | M16 maps | specs/phase17_m16_maps.md | written |
 | 18 | 17.1–17.6 | M17 AI | specs/phase18_m17_ai.md | written |
 | 19 | 18.1–18.3 | M18 victory and modes | specs/phase19_m18_victory_modes.md | written |

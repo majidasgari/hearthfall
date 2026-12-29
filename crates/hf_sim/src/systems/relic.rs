@@ -206,12 +206,19 @@ fn idle(world: &mut World, id: EntityId) {
 
 fn income(world: &mut World) {
     let gold = Resource::Gold.index();
-    for player in &mut world.players {
+    let permilles: Vec<i32> = world
+        .players
+        .iter()
+        .map(|player| world.relic_gold_permille(player.id).max(0))
+        .collect();
+    for (index, player) in world.players.iter_mut().enumerate() {
         if !player.active || player.relics == 0 {
             continue;
         }
+        let permille = i64::from(permilles.get(index).copied().unwrap_or(1000));
+        let per = RELIC_GOLD_PER_TICK * permille / 1000;
         player.resources[gold] =
-            player.resources[gold].saturating_add(i64::from(player.relics) * RELIC_GOLD_PER_TICK);
+            player.resources[gold].saturating_add(i64::from(player.relics) * per);
     }
 }
 

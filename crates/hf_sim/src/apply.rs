@@ -378,6 +378,7 @@ fn delete_entity(
     }
     crate::systems::garrison::eject_before_death(world, entity);
     crate::systems::relic::drop_building_relics(world, entity);
+    crate::apply_research::release_free_abbey_research(world, entity);
     if world.entities.remove(entity).is_none() {
         return false;
     }

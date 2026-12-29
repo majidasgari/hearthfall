@@ -1,17 +1,13 @@
 use hf_data::{GameData, LoadError, Op, Stat, TechDef, TechKind, load_default, load_from_str};
-
 const UNITS: &str = include_str!("../../../assets/data/units.toml");
 const BUILDINGS: &str = include_str!("../../../assets/data/buildings.toml");
 const RESOURCES: &str = include_str!("../../../assets/data/resources.toml");
 const TECHS: &str = include_str!("../../../assets/data/techs.toml");
-
 const MINI_BUILDINGS: &str = "[[building]]\nid = \"b\"\nname = \"B\"\nera = 1\nbuild_s = 1\nhp = 10\nw = 1\nh = 1\nsight = 1\n";
 const MINI_TECHS: &str = "[[tech]]\nid = \"t\"\nname = \"T\"\nera = 1\nbuilding = \"b\"\ncost = { food = 1 }\nresearch_s = 1\n";
-
 fn load() -> GameData {
     load_default().expect("default data must load")
 }
-
 fn tech<'a>(data: &'a GameData, key: &str) -> &'a TechDef {
     let id = data
         .tech_key(key)
@@ -20,8 +16,8 @@ fn tech<'a>(data: &'a GameData, key: &str) -> &'a TechDef {
         .unwrap_or_else(|| panic!("missing tech def {key}"))
 }
 
-fn fail(units: &str, buildings: &str, resources: &str, techs: &str) -> LoadError {
-    load_from_str(units, buildings, resources, techs).expect_err("expected a load error")
+fn fail(units: &str, buildings: &str, resources: &str, techs: &str, factions: &str) -> LoadError {
+    load_from_str(units, buildings, resources, techs, factions).expect_err("expected a load error")
 }
 
 fn changed(text: &str, from: &str, to: &str) -> String {
@@ -31,15 +27,15 @@ fn changed(text: &str, from: &str, to: &str) -> String {
 }
 
 fn tech_error(from: &str, to: &str) -> LoadError {
-    fail(UNITS, BUILDINGS, RESOURCES, &changed(TECHS, from, to))
+    fail(UNITS, BUILDINGS, RESOURCES, &changed(TECHS, from, to), "")
 }
 
 fn unit_error(from: &str, to: &str) -> LoadError {
-    fail(&changed(UNITS, from, to), BUILDINGS, RESOURCES, TECHS)
+    fail(&changed(UNITS, from, to), BUILDINGS, RESOURCES, TECHS, "")
 }
 
 fn building_error(from: &str, to: &str) -> LoadError {
-    fail(UNITS, &changed(BUILDINGS, from, to), RESOURCES, TECHS)
+    fail(UNITS, &changed(BUILDINGS, from, to), RESOURCES, TECHS, "")
 }
 
 macro_rules! assert_error {
@@ -55,7 +51,7 @@ macro_rules! assert_error {
 
 #[test]
 fn optional_tech_fields_have_defaults() {
-    let data = load_from_str("", MINI_BUILDINGS, "", MINI_TECHS).unwrap();
+    let data = load_from_str("", MINI_BUILDINGS, "", MINI_TECHS, "").unwrap();
     let tech = tech(&data, "t");
     assert_eq!(tech.era, 1);
     assert_eq!(tech.kind, TechKind::Normal);
@@ -73,12 +69,14 @@ fn optional_tech_fields_have_defaults() {
 }
 
 #[test]
-fn default_data_has_forty_four_ordered_techs() {
+fn default_data_has_sixty_ordered_techs() {
     let data = load();
-    assert_eq!(data.tech_count(), 44);
-    assert_eq!(data.techs().count(), 44);
-    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 75);
-    assert_eq!(data.tech_key("era_4").unwrap().0, 118);
+    assert_eq!(data.tech_count(), 60);
+    assert_eq!(data.techs().count(), 60);
+    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 91);
+    assert_eq!(data.tech_key("era_4").unwrap().0, 134);
+    assert_eq!(data.tech_key("yew_staves").unwrap().0, 135);
+    assert_eq!(data.tech_key("long_barrels").unwrap().0, 150);
 }
 
 #[test]
@@ -368,7 +366,7 @@ fn requires_tech_unknown_is_rejected() {
 
 #[test]
 fn techs_toml_errors_carry_the_techs_file_label() {
-    let error = fail(UNITS, BUILDINGS, RESOURCES, "[[tech]\n");
+    let error = fail(UNITS, BUILDINGS, RESOURCES, "[[tech]\n", "");
     assert_eq!(error.file, "techs.toml");
     assert!(error.to_string().contains("line"), "{error}");
     let error = tech_error(
@@ -382,6 +380,7 @@ fn techs_toml_errors_carry_the_techs_file_label() {
         BUILDINGS,
         RESOURCES,
         &changed(TECHS, "research_s = 30", "research_s = 30\nextra = 1"),
+        "",
     );
     assert_eq!(error.file, "techs.toml");
     assert!(error.to_string().contains("extra"), "{error}");

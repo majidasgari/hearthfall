@@ -5,7 +5,7 @@ use hf_data::{Stat, UnitDef};
 
 use crate::entity::{Order, Route};
 use crate::event::SimEvent;
-use crate::systems::{projectile, stance};
+use crate::systems::{faction, projectile, stance};
 use crate::world::World;
 
 /// Ticks until the next shot for a unit with definition `def`.
@@ -141,9 +141,11 @@ fn process_unit(
     if has_special(def, "convert") {
         return;
     }
-    let range = def.range;
+    let range = world.unit_stat(owner, def, Stat::RangeTiles).max(0);
     let min_range = def.min_range;
     let splash = has_special(def, "splash");
+    let slow = has_special(def, "slow");
+    let charge = has_special(def, "charge");
     let self_destruct = has_special(def, "self_destruct");
     let deployable = has_special(def, "deploy");
     let base_attack = world.unit_stat(owner, def, Stat::Attack);
@@ -166,11 +168,8 @@ fn process_unit(
         return;
     }
 
-    let base_reach = if range == 0 {
-        800
-    } else {
-        i64::from(range) * 1000
-    };
+    let ranged = def.range > 0;
+    let base_reach = if ranged { i64::from(range) * 1000 } else { 800 };
     let reach = base_reach + target_radius;
     let min_reach = i64::from(min_range) * 1000;
     let distance = pos.dist(target_pos);
@@ -219,8 +218,9 @@ fn process_unit(
     if deployable && !deployed {
         return;
     }
-    // A splash attacker has range 0, so `range > 0` is exactly the ranged case.
-    if range > 0 || self_destruct {
+    // Classify by the base definition so range bonuses never turn melee units
+    // (e.g. the Ram after Long Barrels) into projectile shooters.
+    if ranged || self_destruct {
         if !projectile::fire(world, events, id, target_id, base_attack) {
             return;
         }
@@ -241,7 +241,11 @@ fn process_unit(
         return;
     }
 
-    let damage = world.compute_damage(id, target_id, base_attack, false);
+    let mut damage = world.compute_damage(id, target_id, base_attack, false);
+    // Sun Lancer charge: +50% melee damage against a target at least 900 units away.
+    if charge && distance >= 900 {
+        damage = damage * 3 / 2;
+    }
     if let Some(target) = world.entities.get_mut(target_id) {
         target.hp = target.hp.saturating_sub(damage);
     }
@@ -253,6 +257,9 @@ fn process_unit(
         target: target_id,
         amount: damage,
     });
+    if slow {
+        faction::apply_slow(world, target_id);
+    }
     if splash {
         apply_splash(
             world, events, owner, target_id, target_pos, damage, unit_ids,

@@ -6,26 +6,19 @@
 //! cost per hit point.
 
 use hf_core::{EntityId, PlayerId, Pos, Resource};
-use hf_data::{BuildingDef, Cost, Stat, UnitDef};
+use hf_data::{BuildingDef, Stat, UnitDef};
 
 use crate::apply_build::gather_state_for;
 use crate::entity::{Order, Route};
 use crate::event::SimEvent;
 use crate::world::{World, building_footprint, building_origin};
 
-/// Resource components in stockpile order.
-const COMPONENTS: [Resource; 4] = [
-    Resource::Food,
-    Resource::Timber,
-    Resource::Gold,
-    Resource::Stone,
-];
+use super::construct_repair::repair;
+
 /// Chebyshev tile distance from the footprint within which a unit may work.
 const WORK_REACH: i32 = 1;
 /// Chebyshev tile range of a drop-off building's automatic gather target.
 const DROPOFF_RANGE: i32 = 12;
-/// Hit points one repairer restores per tick.
-const REPAIR_PER_TICK: i32 = 2;
 /// Accumulator speed of the first builder.
 const BUILDER_SPEED: u64 = 100;
 /// Extra accumulator speed for every additional builder.
@@ -40,7 +33,7 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
 }
 
 /// The tile rectangle a unit may work from: the footprint grown by one tile.
-struct WorkArea {
+pub(crate) struct WorkArea {
     min_x: i32,
     min_y: i32,
     max_x: i32,
@@ -49,7 +42,7 @@ struct WorkArea {
 
 impl WorkArea {
     /// The work area of a building of `def` centered at `pos`.
-    fn around(def: &BuildingDef, pos: Pos) -> Option<Self> {
+    pub(crate) fn around(def: &BuildingDef, pos: Pos) -> Option<Self> {
         let origin = building_origin(def, pos)?;
         let (top_left, bottom_right) = building_footprint(def, origin);
         Some(Self {
@@ -61,7 +54,7 @@ impl WorkArea {
     }
 
     /// True when the tile containing `pos` lies in the expanded footprint.
-    fn contains(&self, pos: Pos) -> bool {
+    pub(crate) fn contains(&self, pos: Pos) -> bool {
         let tile = pos.tile();
         let x = i32::from(tile.x);
         let y = i32::from(tile.y);
@@ -132,6 +125,11 @@ fn construct_site(world: &mut World, site: EntityId, events: &mut Vec<SimEvent>)
         let scale = u64::try_from(permille.max(0)).unwrap_or(0);
         speed = speed.saturating_add(base.saturating_mul(scale) / 1000);
     }
+    if speed == 0 {
+        return;
+    }
+    let build_permille = u64::from(world.build_permille(owner, def).max(0) as u32);
+    speed = speed.saturating_mul(build_permille) / 1000;
     if speed == 0 {
         return;
     }
@@ -286,7 +284,7 @@ fn start_gather(world: &mut World, id: EntityId, target: EntityId) {
 }
 
 /// Resets a unit to idle at its current position, keeping stance and facing.
-fn reset_idle(world: &mut World, id: EntityId) {
+pub(crate) fn reset_idle(world: &mut World, id: EntityId) {
     let Some(pos) = world.entities.get(id).map(|entity| entity.pos) else {
         return;
     };
@@ -305,94 +303,4 @@ fn reset_idle(world: &mut World, id: EntityId) {
     unit.gather = None;
     unit.wait_ticks = 0;
     unit.repaths = 0;
-}
-
-/// Heals every damaged building targeted by a repair-ordered unit, in slot order.
-fn repair(world: &mut World) {
-    let workers: Vec<EntityId> = world
-        .entities
-        .iter()
-        .filter(|entity| {
-            entity
-                .unit
-                .as_ref()
-                .is_some_and(|unit| matches!(unit.order, Order::Repair { .. }))
-        })
-        .map(|entity| entity.id)
-        .collect();
-    for worker in workers {
-        repair_one(world, worker);
-    }
-}
-
-/// Applies one tick of repair for a single unit.
-fn repair_one(world: &mut World, worker: EntityId) {
-    let Some(site) = repair_order(world, worker) else {
-        return;
-    };
-    let Some((max_hp, hp, area, cost)) = repair_target(world, site) else {
-        reset_idle(world, worker);
-        return;
-    };
-    if hp >= max_hp {
-        reset_idle(world, worker);
-        return;
-    }
-    let Some(unit_pos) = world.entities.get(worker).map(|entity| entity.pos) else {
-        return;
-    };
-    if !area.contains(unit_pos) {
-        return;
-    }
-    let Some(payer) = world.entities.get(worker).map(|entity| entity.owner) else {
-        return;
-    };
-    let heal = (max_hp - hp).min(REPAIR_PER_TICK);
-    let max_hp = i64::from(max_hp.max(1));
-    let costs = COMPONENTS.map(|resource| {
-        let per_hp = cost.get(resource) / max_hp;
-        per_hp.saturating_mul(i64::from(heal))
-    });
-    let affordable = match world.players.get(payer.index()) {
-        Some(player) => COMPONENTS
-            .iter()
-            .enumerate()
-            .all(|(index, resource)| player.resources[resource.index()] >= costs[index]),
-        None => false,
-    };
-    if !affordable {
-        reset_idle(world, worker);
-        return;
-    }
-    if let Some(player) = world.players.get_mut(payer.index()) {
-        for (index, resource) in COMPONENTS.iter().enumerate() {
-            player.resources[resource.index()] -= costs[index];
-        }
-    }
-    if let Some(entity) = world.entities.get_mut(site) {
-        entity.hp = hp + heal;
-    }
-}
-
-/// The site of a unit's repair order, if it has one.
-fn repair_order(world: &World, worker: EntityId) -> Option<EntityId> {
-    let unit = world.entities.get(worker)?.unit.as_ref()?;
-    match unit.order {
-        Order::Repair { site } => Some(site),
-        _ => None,
-    }
-}
-
-/// Max hp, current hp, work area and cost of a live building target.
-fn repair_target(world: &World, site: EntityId) -> Option<(i32, i32, WorkArea, Cost)> {
-    let entity = world.entities.get(site)?;
-    entity.building.as_ref()?;
-    let def = world.data.building(entity.def)?;
-    let area = WorkArea::around(def, entity.pos)?;
-    Some((
-        world.building_hp_max(entity.owner, def),
-        entity.hp,
-        area,
-        def.cost,
-    ))
 }

@@ -1,6 +1,7 @@
 //! The core entity record stored in the simulation world.
 
 use hf_core::{DefId, EntityId, PlayerId, Pos, Resource, Tile};
+use hf_data::Cost;
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Stance, Target};
@@ -38,6 +39,9 @@ pub struct QueueItem {
     pub def: DefId,
     /// Ticks left on this item; only the front item counts down.
     pub ticks_left: u32,
+    /// Cost actually paid for this item, refunded on cancellation (task 15.1).
+    #[serde(default)]
+    pub paid: Cost,
 }
 
 /// Live state of a resource node, animal, carcass or field.
@@ -70,6 +74,12 @@ pub struct BuildingState {
     pub queue: Vec<QueueItem>,
     /// Active technology research: `(tech def, ticks left)`.
     pub research: Option<(DefId, u32)>,
+    /// Cost actually paid for the active research, refunded on cancellation.
+    #[serde(default)]
+    pub research_paid: Cost,
+    /// True when the active research used the free-first-Abbey-tech bonus.
+    #[serde(default)]
+    pub research_free: bool,
     /// Rally point (`SetRally`) applied to newly trained units.
     pub rally: Option<Target>,
     /// Units currently garrisoned in this building (task 12.3).
@@ -90,6 +100,8 @@ impl BuildingState {
             build_acc: 0,
             queue: Vec::new(),
             research: None,
+            research_paid: Cost::default(),
+            research_free: false,
             rally: None,
             garrison: Vec::new(),
             attack_cd: 0,
@@ -188,6 +200,16 @@ pub struct UnitState {
     pub trade_far: Option<EntityId>,
     /// Trade leg: 0 = outbound to far market, 1 = returning home.
     pub trade_leg: u8,
+    /// Ticks left on the Steppe Lasso slow (task 15.1).
+    #[serde(default)]
+    pub slow_ticks: u32,
+    /// Movement-speed multiplier while slowed, in permille.
+    #[serde(default = "default_slow_permille")]
+    pub slow_permille: u16,
+}
+
+fn default_slow_permille() -> u16 {
+    1000
 }
 
 impl UnitState {
@@ -223,6 +245,8 @@ impl UnitState {
             trade_home: None,
             trade_far: None,
             trade_leg: 0,
+            slow_ticks: 0,
+            slow_permille: 1000,
         }
     }
 }

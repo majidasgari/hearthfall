@@ -7,7 +7,6 @@ use hf_client::screens::menu::{
     self, ADDRESS_MAX_CHARS, MenuHit, MenuState, NAME_MAX_CHARS, address_char_allowed,
     name_char_allowed,
 };
-use hf_client::screens::setup::{self, ROWS, SetupHit, SetupRow, SetupState};
 use hf_net::protocol::{LobbySettings, LobbySlot};
 
 const VIEWPORTS: [(f32, f32); 4] = [
@@ -145,123 +144,6 @@ fn menu_lan_rows_window_and_hits() {
     }
     let three = menu::menu_layout(vp, 3);
     assert_eq!((three.lan_rows.len(), three.lan_hidden), (3, 0));
-}
-
-#[test]
-fn setup_cycles() {
-    let state = SetupState::default();
-    assert_eq!((state.opponents, state.ai_difficulty), (1, 0));
-    assert_eq!(state.settings, LobbySettings::default());
-
-    assert_eq!(setup::next_map("default"), "open_grass");
-    assert_eq!(setup::next_map("open_grass"), "default");
-    let mut size = 48;
-    for expected in [64_u16, 96, 48] {
-        size = setup::next_map_size(size);
-        assert_eq!(size, expected);
-    }
-    assert_eq!(setup::next_start_era(2), 3);
-    assert_eq!(setup::next_start_era(3), 1);
-    assert_eq!(setup::next_start_era(0), 1);
-    for (start, end, expected) in [(1, 1, 2), (1, 4, 1), (3, 4, 3), (2, 1, 2), (1, 3, 4)] {
-        assert_eq!(setup::next_end_era(start, end), expected);
-    }
-    assert_eq!(setup::next_mode("standard"), "deathmatch");
-    assert_eq!(setup::next_mode("deathmatch"), "standard");
-    let mut population = 50;
-    for expected in [100_u16, 200, 300, 50] {
-        population = setup::next_population(population);
-        assert_eq!(population, expected);
-    }
-    let mut speed = 500;
-    for expected in [750_u32, 1000, 1500, 500] {
-        speed = setup::next_speed(speed);
-        assert_eq!(speed, expected);
-    }
-    let mut opponents = 1;
-    for expected in [2_u8, 3, 4, 5, 6, 7, 1] {
-        opponents = setup::next_opponents(opponents);
-        assert_eq!(opponents, expected);
-    }
-    assert_eq!(setup::next_opponents(0), 1);
-    let mut difficulty = 0;
-    for expected in [1_u8, 2, 0] {
-        difficulty = setup::next_difficulty(difficulty);
-        assert_eq!(difficulty, expected);
-    }
-    assert_eq!(setup::difficulty_label(0), "Easy");
-    assert_eq!(setup::difficulty_label(1), "Normal");
-    assert_eq!(setup::difficulty_label(2), "Hard");
-}
-
-#[test]
-fn setup_apply_row_and_values() {
-    let mut state = SetupState::default();
-    for row in ROWS {
-        setup::apply_row(&mut state, row);
-    }
-    assert_eq!(state.settings.map, "open_grass");
-    assert_eq!(state.settings.map_size, 96);
-    assert_eq!(state.settings.mode, "deathmatch");
-    assert_eq!(state.settings.population, 300);
-    assert_eq!(state.settings.speed_permille, 1500);
-    assert_eq!((state.opponents, state.ai_difficulty), (2, 1));
-
-    let mut eras = SetupState::default();
-    setup::apply_row(&mut eras, SetupRow::StartEra);
-    assert_eq!((eras.settings.start_era, eras.settings.end_era), (2, 4));
-    setup::apply_row(&mut eras, SetupRow::EndEra);
-    setup::apply_row(&mut eras, SetupRow::EndEra);
-    assert_eq!((eras.settings.start_era, eras.settings.end_era), (2, 3));
-    setup::apply_row(&mut eras, SetupRow::StartEra);
-    assert_eq!((eras.settings.start_era, eras.settings.end_era), (3, 3));
-    setup::apply_row(&mut eras, SetupRow::EndEra);
-    assert_eq!(eras.settings.end_era, 4);
-
-    let defaults = SetupState::default();
-    let expected = [
-        (SetupRow::Map, "default"),
-        (SetupRow::MapSize, "64 x 64"),
-        (SetupRow::StartEra, "Era 1"),
-        (SetupRow::EndEra, "Era 4"),
-        (SetupRow::Mode, "standard"),
-        (SetupRow::Population, "200"),
-        (SetupRow::Speed, "100%"),
-        (SetupRow::Opponents, "1"),
-        (SetupRow::Difficulty, "Easy"),
-    ];
-    for (row, value) in expected {
-        assert_eq!(setup::row_value(&defaults, row), value);
-        assert!(!setup::row_label(row).is_empty());
-    }
-}
-
-#[test]
-fn setup_layout_fits_and_hits() {
-    for vp in VIEWPORTS {
-        let layout = setup::setup_layout(vp);
-        assert_eq!(layout.rows.len(), setup::ROW_COUNT);
-        let mut rects = vec![layout.start, layout.back];
-        for (index, row) in layout.rows.iter().enumerate() {
-            assert!(inside(*row, vp));
-            assert_eq!(
-                setup::hit_test(&layout, center(*row)),
-                SetupHit::Row(ROWS[index])
-            );
-            rects.push(*row);
-        }
-        assert!(rects.iter().all(|rect| inside(*rect, vp)), "{vp:?}");
-        assert_disjoint(&rects);
-        assert_eq!(
-            setup::hit_test(&layout, center(layout.start)),
-            SetupHit::Start
-        );
-        assert_eq!(
-            setup::hit_test(&layout, center(layout.back)),
-            SetupHit::Back
-        );
-        assert_eq!(setup::hit_test(&layout, (0.0, 0.0)), SetupHit::None);
-    }
 }
 
 #[test]

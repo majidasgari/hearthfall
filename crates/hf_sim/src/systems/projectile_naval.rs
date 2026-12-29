@@ -22,7 +22,11 @@ pub(super) fn kind_for(def: &UnitDef) -> ProjectileKind {
         ProjectileKind::Stone
     } else if def.key == "fireship" {
         ProjectileKind::Fire
-    } else if def.key == "gunner" || def.key == "bombard" || def.key == "gun_carrack" {
+    } else if def.key == "gunner"
+        || def.key == "bombard"
+        || def.key == "gun_carrack"
+        || has("splash")
+    {
         ProjectileKind::Bullet
     } else {
         ProjectileKind::Arrow

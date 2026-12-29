@@ -1,6 +1,7 @@
 //! Combat queries on `World`: the damage formula, hostility and per-tick positions.
 
 use hf_core::{EntityId, PlayerId};
+use hf_data::Stat;
 
 use crate::world::World;
 
@@ -111,8 +112,15 @@ impl World {
             return base_attack.max(1);
         };
         let armor = match self.data.unit(target_entity.def) {
-            Some(def) if ranged => def.armor_pierce,
-            Some(def) => def.armor_melee,
+            Some(def) => self.unit_stat(
+                target_entity.owner,
+                def,
+                if ranged {
+                    Stat::ArmorPierce
+                } else {
+                    Stat::ArmorMelee
+                },
+            ),
             None => 0,
         };
         let target_unit = self.data.unit(target_entity.def);

@@ -11,7 +11,7 @@ use super::common::{
 };
 
 /// Number of settings rows on the screen.
-pub const ROW_COUNT: usize = 9;
+pub const ROW_COUNT: usize = 10;
 
 const TITLE_FONT: u16 = 30;
 const ROW_FONT: u16 = 22;
@@ -33,6 +33,7 @@ pub enum SetupRow {
     Speed,
     Opponents,
     Difficulty,
+    Faction,
 }
 
 /// Every setup row in display order (top to bottom).
@@ -46,9 +47,15 @@ pub const ROWS: [SetupRow; ROW_COUNT] = [
     SetupRow::Speed,
     SetupRow::Opponents,
     SetupRow::Difficulty,
+    SetupRow::Faction,
 ];
-
-/// Skirmish setup state: the lobby settings plus the two fields the protocol lacks.
+/// One faction choice shown in the setup selector, derived from game data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FactionChoice {
+    pub key: String,
+    pub name: String,
+}
+/// Skirmish setup state: the lobby settings plus the extra fields the protocol lacks.
 #[derive(Clone, Debug)]
 pub struct SetupState {
     /// Settings used once Start is pressed.
@@ -57,15 +64,41 @@ pub struct SetupState {
     pub opponents: u8,
     /// AI difficulty placeholder, 0..=2 (Easy, Normal, Hard).
     pub ai_difficulty: u8,
+    /// Factions in data order.
+    pub factions: Vec<FactionChoice>,
+    /// Selected faction key from [`Self::factions`].
+    pub faction: String,
 }
 
-impl Default for SetupState {
-    fn default() -> Self {
+impl SetupState {
+    /// Builds setup state using the factions listed in `data`.
+    pub fn from_data(data: &hf_data::GameData) -> Self {
+        let mut state = Self::empty();
+        for f in data.factions() {
+            state.factions.push(FactionChoice {
+                key: f.key.clone(),
+                name: f.name.clone(),
+            });
+        }
+        let faction = state.factions.first().map(|f| f.key.clone());
+        state.faction = faction.unwrap_or_default();
+        state
+    }
+
+    fn empty() -> Self {
         Self {
             settings: LobbySettings::default(),
             opponents: 1,
             ai_difficulty: 0,
+            factions: Vec::new(),
+            faction: String::new(),
         }
+    }
+}
+
+impl Default for SetupState {
+    fn default() -> Self {
+        hf_data::load_default().map_or_else(|_| Self::empty(), |data| Self::from_data(&data))
     }
 }
 
@@ -122,10 +155,10 @@ pub fn setup_layout(vp: (f32, f32)) -> SetupLayout {
 pub fn hit_test(layout: &SetupLayout, point: (f32, f32)) -> SetupHit {
     for (index, rect) in layout.rows.iter().enumerate() {
         if point_in_rect(*rect, point) {
-            return match ROWS.get(index) {
-                Some(row) => SetupHit::Row(*row),
-                None => SetupHit::None,
-            };
+            return ROWS
+                .get(index)
+                .copied()
+                .map_or(SetupHit::None, SetupHit::Row);
         }
     }
     if point_in_rect(layout.start, point) {
@@ -149,6 +182,7 @@ pub fn row_label(row: SetupRow) -> &'static str {
         SetupRow::Speed => "Game speed",
         SetupRow::Opponents => "Opponents",
         SetupRow::Difficulty => "AI difficulty",
+        SetupRow::Faction => "Faction",
     }
 }
 
@@ -164,6 +198,26 @@ pub fn row_value(state: &SetupState, row: SetupRow) -> String {
         SetupRow::Speed => format!("{}%", state.settings.speed_permille / 10),
         SetupRow::Opponents => state.opponents.to_string(),
         SetupRow::Difficulty => difficulty_label(state.ai_difficulty).to_owned(),
+        SetupRow::Faction => faction_name(state).to_owned(),
+    }
+}
+
+/// Display name of `state`'s selected faction, falling back to the first data faction.
+pub fn faction_name(state: &SetupState) -> &str {
+    let first = state.factions.first();
+    let index = state.factions.iter().position(|c| c.key == state.faction);
+    let choice = index.and_then(|i| state.factions.get(i)).or(first);
+    choice.map_or("", |c| c.name.as_str())
+}
+
+/// Next faction key after `state.faction` in data order, wrapping after the last one.
+pub fn next_faction(state: &SetupState) -> String {
+    let len = state.factions.len();
+    let current = state.factions.iter().position(|c| c.key == state.faction);
+    let next = current.map_or(0, |index| (index + 1) % len.max(1));
+    match state.factions.get(next) {
+        Some(choice) => choice.key.clone(),
+        None => String::new(),
     }
 }
 
@@ -193,12 +247,10 @@ pub fn next_map_size(size: u16) -> u16 {
         _ => 48,
     }
 }
-
 /// Next starting era (1, 2, 3).
 pub fn next_start_era(era: u8) -> u8 {
     if (1..=2).contains(&era) { era + 1 } else { 1 }
 }
-
 /// Next ending era in `start_era..=4`.
 pub fn next_end_era(start_era: u8, end_era: u8) -> u8 {
     let start = start_era.clamp(1, 4);
@@ -208,7 +260,6 @@ pub fn next_end_era(start_era: u8, end_era: u8) -> u8 {
         start
     }
 }
-
 /// Next mode name in the placeholder cycle.
 pub fn next_mode(mode: &str) -> &'static str {
     if mode == "standard" {
@@ -217,7 +268,6 @@ pub fn next_mode(mode: &str) -> &'static str {
         "standard"
     }
 }
-
 /// Next population cap (50, 100, 200, 300).
 pub fn next_population(population: u16) -> u16 {
     match population {
@@ -227,7 +277,6 @@ pub fn next_population(population: u16) -> u16 {
         _ => 50,
     }
 }
-
 /// Next game speed in permille (500, 750, 1000, 1500).
 pub fn next_speed(speed_permille: u32) -> u32 {
     match speed_permille {
@@ -273,6 +322,7 @@ pub fn apply_row(state: &mut SetupState, row: SetupRow) {
         }
         SetupRow::Opponents => state.opponents = next_opponents(state.opponents),
         SetupRow::Difficulty => state.ai_difficulty = next_difficulty(state.ai_difficulty),
+        SetupRow::Faction => state.faction = next_faction(state),
     }
 }
 
@@ -301,12 +351,8 @@ pub fn draw_and_input(state: &mut SetupState, vp: (f32, f32)) -> SetupAction {
 fn draw_screen(state: &SetupState, vp: (f32, f32), layout: &SetupLayout, mouse: (f32, f32)) {
     fill_rect((0.0, 0.0, vp.0, vp.1), BACKGROUND);
 
-    let row_height = layout.rows.first().map_or(36.0, |row| row.3);
-    let font = if row_height >= 38.0 {
-        ROW_FONT
-    } else {
-        SMALL_ROW_FONT
-    };
+    let h = layout.rows.first().map_or(36.0, |row| row.3);
+    let font = if h >= 38.0 { ROW_FONT } else { SMALL_ROW_FONT };
     let title_center = layout.rows.first().map_or(52.0, |row| row.1 - 44.0);
     draw_text_centered(
         "SKIRMISH SETUP",
@@ -316,19 +362,13 @@ fn draw_screen(state: &SetupState, vp: (f32, f32), layout: &SetupLayout, mouse: 
         ACCENT,
     );
 
-    for (index, rect) in layout.rows.iter().enumerate() {
-        let Some(row) = ROWS.get(index) else {
-            continue;
-        };
+    for (row, rect) in ROWS.iter().zip(&layout.rows) {
         let value = row_value(state, *row);
         draw_row(*rect, *row, &value, font, hovered(*rect, mouse));
     }
 
-    let hint_fits = layout
-        .rows
-        .last()
-        .is_some_and(|row| row.1 + row.3 + 44.0 < layout.start.1);
-    if hint_fits {
+    let last = layout.rows.last();
+    if last.is_some_and(|row| row.1 + row.3 + 44.0 < layout.start.1) {
         draw_text_centered(
             "Click a row to cycle its value.",
             vp.0 / 2.0,
@@ -349,19 +389,11 @@ fn draw_row(rect: Rect, row: SetupRow, value: &str, font: u16, hover: bool) {
     draw_text(row_label(row), rect.0 + 16.0, text_y, f32::from(font), TEXT);
 
     let value_width = (rect.2 * 0.36).clamp(120.0, 300.0);
-    let value_rect = (
-        rect.0 + rect.2 - value_width - 8.0,
-        rect.1 + 4.0,
-        value_width,
-        rect.3 - 8.0,
-    );
+    let x = rect.0 + rect.2 - value_width - 8.0;
+    let value_rect = (x, rect.1 + 4.0, value_width, rect.3 - 8.0);
     fill_rect(value_rect, if hover { VALUE_HOVER } else { VALUE_BG });
     stroke_rect(value_rect, 1.5, if hover { ACCENT } else { ACCENT_DIM });
-    draw_text_centered(
-        value,
-        value_rect.0 + value_rect.2 / 2.0,
-        value_rect.1 + value_rect.3 / 2.0,
-        font,
-        TEXT,
-    );
+    let cx = value_rect.0 + value_rect.2 / 2.0;
+    let cy = value_rect.1 + value_rect.3 / 2.0;
+    draw_text_centered(value, cx, cy, font, TEXT);
 }

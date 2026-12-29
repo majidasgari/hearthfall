@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use hf_core::{RES_SCALE, TICK_MS, TICKS_PER_SECOND};
 
 use crate::defs_building::RawBuilding;
+use crate::defs_faction::RawFaction;
 use crate::defs_node::RawNode;
 use crate::defs_tech::RawTech;
 use crate::defs_unit::{RawCost, RawUnit};
@@ -37,6 +38,7 @@ pub(crate) fn validate(
     buildings: &[RawBuilding],
     nodes: &[RawNode],
     techs: &[RawTech],
+    factions: &[RawFaction],
 ) -> Report {
     let mut unit_map: BTreeMap<&str, usize> = BTreeMap::new();
     for (index, unit) in units.iter().enumerate() {
@@ -77,6 +79,7 @@ pub(crate) fn validate(
         &tech_map,
         &mut report,
     );
+    crate::defs_faction::validate_factions(factions, units, buildings, nodes, techs, &mut report);
     report
 }
 
@@ -281,8 +284,7 @@ fn check_identity<'a>(
         let detail = match kind {
             Kind::Unit => "id already used by a building",
             Kind::Building => "id already used by a unit",
-            Kind::Node => "id already used by another table",
-            Kind::Tech => "id already used by another table",
+            Kind::Node | Kind::Tech | Kind::Faction => "id already used by another table",
         };
         report.push(kind, id, detail);
     }

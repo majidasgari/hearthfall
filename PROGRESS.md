@@ -1,5 +1,5 @@
 ## Current task
-14.1–14.5 (phase 15) — review fixes round 1 applied; check green; ready for review
+15.1–15.9 (phase 16) — round 16e review fixes applied; check green
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -70,6 +70,20 @@
 - 14.4 — trade wagon/barge shuttling between own/allied markets and harbors for distance-scaled gold — hermes
 - 14.5 — diplomacy matrix, `relation`/`allied`/`hostile`, `SetDiplomacy`, cartography shared ally vision — hermes
 - 14.1–14.5 — phase 15 review fixes (round 1): relic rejected by gather eligibility, conversion rejects non-unit/building targets, directional cartography vision — hermes
+- 15.1 — bonus system from data: factions.toml fifth data file, FactionDef/Effect era+res/Stat extensions, validator/hash, Player.faction/team_of/set_faction, faction+team stat/cost resolution, QueueItem.paid/research_paid refunds, build_permille, free first Abbey tech, relic/trade multipliers, faction behaviors and faction.rs tests — hermes
+- 15.2 — Aldermere: archer range III/IV, field cost, Archery Yard team bonus, Mere Longbow, Yew Staves/Volley Drill — hermes
+- 15.3 — Korvash: stable cost, hunt gather, Outrider sight team bonus, Steppe Lasso slow, Remount/Endless Herds — hermes
+- 15.4 — Durnholt: building HP, stone gather, tower sight team bonus, Shieldbreaker, Deep Foundations/Iron Gates — hermes
+- 15.5 — Saltreach: ship cost, trade gold, Harbor sight team bonus, Reef Corsair amphibious, Tar Hulls/Free Ports — hermes
+- 15.6 — Vaelmark: Levy-line cost, infantry speed from II, Barracks team bonus, Oathsworn, War Songs/Last Stand — hermes
+- 15.7 — Sunmarch: Chaplain HP, free first Abbey tech, relic gold team bonus, Sun Lancer charge, Pilgrim Roads/Radiant Order — hermes
+- 15.8 — Thornwood: timber gather, zero-food Sawpit techs, free-stone Outposts team bonus, Briar Stalker stealth, Snares/Living Walls — hermes
+- 15.9 — Ashfeld: siege cost, Forge tech food discount, Engine Works build-speed team bonus, Ember Cannoneer splash, Fine Powder/Long Barrels; client faction selector, `--demo factions` and phase16 screenshot — hermes
+- 15.1–15.9 — phase 16 review fixes (round 2): split world faction queries, mods cost resolution, construct repair helpers and setup-screen tests into sibling modules (all files under 400 lines) — hermes
+- 15.1–15.9 — phase 16 review fixes (round 3): combat uses `unit_stat(RangeTiles)`, damage uses target `unit_stat(ArmorPierce|ArmorMelee)`, tower targeting skips stationary stealthed units, added behavioral regression tests and removed scratch `-f` — hermes
+- 15.1–15.9 — phase 16 review fixes (round 16d): regenerated `assets/sprites/atlas.png`/`atlas.toml` to 6555 frames (all 54 units have idle frames) and `docs/screenshots/phase16.png` now shows both unique units; added saved-atlas idle-frame test; Sunmarch free first Abbey tech is restored on cancel, delete and death via `BuildingState.research_free` — hermes
+- 15.1–15.9 — phase 16 review fixes (round 16e): `combat::process_unit` classifies ranged vs melee from the base `def.range > 0` (with base reach 800 for melee) so Ashfeld's Long Barrels range bonus no longer turns the Ram into an Arrow shooter; added `ram_remains_melee_after_long_barrels_range_bonus` to `tests/faction_range_fix.rs` — hermes
+- 15.1–15.9 — phase 16 review fixes (round 16f): unique units/techs gated to their owning faction in sim and command panel; setup faction list loaded from `GameData::factions()` keyed by faction key; upgrade rows inherit line `from` building key for tags/costs; command panel and tooltips use `World::unit_cost`/`building_cost`/`tech_cost` — hermes
 
 ## Blocked
 
@@ -120,3 +134,5 @@ cargo test -p hf_sim --test naval --test naval_combat
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo naval --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase14.png
 cargo test -p hf_sim --test chaplain --test market --test trade --test diplomacy
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo support --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase15.png
+cargo test -p hf_sim --test faction --test faction_a --test faction_b
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo factions --frames 300 --fixed-dt 50 --screenshot docs/screenshots/phase16.png

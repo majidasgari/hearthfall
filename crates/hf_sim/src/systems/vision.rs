@@ -80,8 +80,9 @@ fn sight_of(world: &World, entity: &Entity) -> i32 {
     if entity.resource.is_some() {
         return 0;
     }
-    world
-        .data
-        .building(entity.def)
-        .map_or(0, |def| i32::from(def.sight))
+    world.data.building(entity.def).map_or(0, |def| {
+        world
+            .building_stat(entity.owner, def, Stat::SightTiles)
+            .max(0)
+    })
 }

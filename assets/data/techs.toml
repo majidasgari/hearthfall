@@ -523,3 +523,181 @@ requires_any = ["engine_works", "abbey", "academy"]
 requires_any_n = 2
 requires_any_alt = ["keep"]
 requires_any_alt_n = 1
+
+# --- Faction unique technologies (phase 16) ---
+
+[[tech]]
+id = "yew_staves"
+name = "Yew Staves"
+era = 3
+building = "keep"
+cost = { timber = 150, gold = 150 }
+research_s = 50
+requires = []
+kind = "normal"
+effects = [{ stat = "range_tiles", op = "add", value = 1, tags = ["archer"] }]
+
+[[tech]]
+id = "volley_drill"
+name = "Volley Drill"
+era = 4
+building = "keep"
+cost = { timber = 250, gold = 250 }
+research_s = 75
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 2, tags = ["archer"] }]
+
+[[tech]]
+id = "remount"
+name = "Remount"
+era = 3
+building = "keep"
+cost = { food = 150, gold = 150 }
+research_s = 50
+requires = []
+kind = "normal"
+effects = [{ stat = "speed_permille", op = "mul_permille", value = 1100, tags = ["cavalry"] }]
+
+[[tech]]
+id = "endless_herds"
+name = "Endless Herds"
+era = 4
+building = "keep"
+cost = { food = 250, gold = 250 }
+research_s = 70
+requires = []
+kind = "normal"
+effects = [{ stat = "hp", op = "add", value = 20, tags = ["cavalry"] }]
+
+[[tech]]
+id = "deep_foundations"
+name = "Deep Foundations"
+era = 3
+building = "keep"
+cost = { timber = 100, stone = 150 }
+research_s = 55
+requires = []
+kind = "normal"
+effects = [{ stat = "building_hp_permille", op = "mul_permille", value = 1100, tags = ["building"] }]
+
+[[tech]]
+id = "iron_gates"
+name = "Iron Gates"
+era = 4
+building = "keep"
+cost = { timber = 200, stone = 300 }
+research_s = 80
+requires = []
+kind = "normal"
+effects = [{ stat = "building_hp_permille", op = "mul_permille", value = 1100, tags = ["building"] }]
+
+[[tech]]
+id = "tar_hulls"
+name = "Tar Hulls"
+era = 3
+building = "keep"
+cost = { timber = 150, gold = 150 }
+research_s = 55
+requires = []
+kind = "normal"
+effects = [{ stat = "armor_pierce", op = "add", value = 1, tags = ["ship"] }]
+
+[[tech]]
+id = "free_ports"
+name = "Free Ports"
+era = 4
+building = "keep"
+cost = { timber = 250, gold = 250 }
+research_s = 75
+requires = []
+kind = "normal"
+effects = [{ stat = "train_permille", op = "mul_permille", value = 860, tags = ["ship"] }]
+
+[[tech]]
+id = "war_songs"
+name = "War Songs"
+era = 3
+building = "keep"
+cost = { food = 150, gold = 150 }
+research_s = 50
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 1, tags = ["infantry"] }]
+
+[[tech]]
+id = "last_stand"
+name = "Last Stand"
+era = 4
+building = "keep"
+cost = { food = 250, gold = 250 }
+research_s = 70
+requires = []
+kind = "normal"
+effects = [{ stat = "hp_permille", op = "mul_permille", value = 1150, tags = ["infantry"] }]
+
+[[tech]]
+id = "pilgrim_roads"
+name = "Pilgrim Roads"
+era = 3
+building = "keep"
+cost = { gold = 200 }
+research_s = 45
+requires = []
+kind = "normal"
+effects = [{ stat = "speed_permille", op = "mul_permille", value = 1100, tags = ["cleric"] }]
+
+[[tech]]
+id = "radiant_order"
+name = "Radiant Order"
+era = 4
+building = "keep"
+cost = { gold = 400 }
+research_s = 80
+requires = []
+kind = "normal"
+effects = [{ stat = "hp_permille", op = "mul_permille", value = 1200, tags = ["cleric"] }]
+
+[[tech]]
+id = "snares"
+name = "Snares"
+era = 3
+building = "keep"
+cost = { timber = 150, food = 100 }
+research_s = 50
+requires = []
+kind = "normal"
+effects = [{ stat = "range_tiles", op = "add", value = 1, tags = ["archer"] }]
+
+[[tech]]
+id = "living_walls"
+name = "Living Walls"
+era = 4
+building = "keep"
+cost = { timber = 300, gold = 100 }
+research_s = 75
+requires = []
+kind = "normal"
+effects = [{ stat = "building_hp_permille", op = "mul_permille", value = 1100, tags = ["building"] }]
+
+[[tech]]
+id = "fine_powder"
+name = "Fine Powder"
+era = 3
+building = "keep"
+cost = { timber = 150, gold = 150 }
+research_s = 55
+requires = []
+kind = "normal"
+effects = [{ stat = "attack", op = "add", value = 1, tags = ["siege"] }]
+
+[[tech]]
+id = "long_barrels"
+name = "Long Barrels"
+era = 4
+building = "keep"
+cost = { timber = 250, gold = 250 }
+research_s = 80
+requires = []
+kind = "normal"
+effects = [{ stat = "range_tiles", op = "add", value = 1, tags = ["siege"] }]

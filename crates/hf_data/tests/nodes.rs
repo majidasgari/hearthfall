@@ -19,7 +19,7 @@ fn node<'a>(data: &'a GameData, key: &str) -> &'a NodeDef {
 }
 
 fn fail(resources: &str) -> LoadError {
-    load_from_str(UNITS, BUILDINGS, resources, TECHS).expect_err("expected a load error")
+    load_from_str(UNITS, BUILDINGS, resources, TECHS, "").expect_err("expected a load error")
 }
 
 fn changed(text: &str, from: &str, to: &str) -> String {
@@ -98,7 +98,7 @@ fn twelve_nodes_load_with_tabled_values() {
         expected.into_iter().enumerate()
     {
         let node = node(&data, key);
-        assert_eq!(usize::from(node.def_id.0), 63 + index);
+        assert_eq!(usize::from(node.def_id.0), 79 + index);
         assert_eq!(node.key, key);
         assert_eq!(node.name, name);
         assert_eq!(node.yields, yields);
@@ -132,7 +132,7 @@ fn node_ids_in_other_tables_are_not_a_collision() {
 fn data_hash_changes_when_a_node_number_changes() {
     let first = load();
     let resources = changed(RESOURCES, "amount = 130", "amount = 131");
-    let data = load_from_str(UNITS, BUILDINGS, &resources, TECHS).unwrap();
+    let data = load_from_str(UNITS, BUILDINGS, &resources, TECHS, "").unwrap();
     assert_ne!(data_hash(&first), data_hash(&data));
 }
 

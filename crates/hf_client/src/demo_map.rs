@@ -19,6 +19,7 @@ pub enum Demo {
     Siege,
     Naval,
     Support,
+    Factions,
 }
 
 impl Demo {
@@ -37,6 +38,7 @@ impl Demo {
             "siege" => Self::Siege,
             "naval" => Self::Naval,
             "support" => Self::Support,
+            "factions" => Self::Factions,
             _ => Self::Terrain,
         }
     }
@@ -56,6 +58,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Siege => crate::app_siege::siege_map(),
         Demo::Naval => crate::app_naval::naval_map(),
         Demo::Support => crate::app_support::support_map(),
+        Demo::Factions => crate::app_faction::faction_map(),
     }
 }
 
@@ -250,6 +253,7 @@ mod tests {
         assert_eq!(Demo::parse("economy"), Demo::Economy);
         assert_eq!(Demo::parse("build"), Demo::Build);
         assert_eq!(Demo::parse("fog"), Demo::Fog);
+        assert_eq!(Demo::parse("factions"), Demo::Factions);
         assert_eq!(Demo::parse("something else"), Demo::Terrain);
     }
 

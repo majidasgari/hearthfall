@@ -1,8 +1,7 @@
-//! Technology lookups: effective unit and building stats, gather bonuses and
-//! research availability.
+//! Faction/team/technology stat and cost resolution (task 15.1).
 
 use hf_core::{DefId, PlayerId, Resource, TICK_MS};
-use hf_data::{BuildingDef, Cost, Effect, GameData, Op, Stat, TechKind, UnitDef};
+use hf_data::{BuildingDef, Cost, Effect, Op, Stat, TechKind, UnitDef};
 
 use crate::entity::BuildingState;
 use crate::player::Player;
@@ -23,13 +22,17 @@ fn base_stat(def: &UnitDef, stat: Stat) -> i32 {
         Stat::Hp => def.hp,
         Stat::Carry => i32::from(def.carry),
         Stat::SightTiles => i32::from(def.sight),
-        Stat::ArrowRangeTiles => 0,
+        Stat::FreeFirstAbbeyTech | Stat::ArrowRangeTiles => 0,
         Stat::GatherPermille
         | Stat::BuildPermille
         | Stat::BuildingHpPermille
         | Stat::ConversionPermille
         | Stat::FaithRechargePermille
-        | Stat::TrainPermille => 1000,
+        | Stat::TrainPermille
+        | Stat::CostPermille
+        | Stat::RelicGoldPermille
+        | Stat::HpPermille
+        | Stat::TradeGoldPermille => 1000,
     }
 }
 
@@ -42,12 +45,17 @@ fn base_building_stat(def: &BuildingDef, stat: Stat) -> i32 {
         Stat::SpeedPermille => 0,
         Stat::Hp => def.hp,
         Stat::SightTiles => i32::from(def.sight),
+        Stat::FreeFirstAbbeyTech => 0,
         Stat::GatherPermille
         | Stat::BuildPermille
         | Stat::BuildingHpPermille
         | Stat::ConversionPermille
         | Stat::FaithRechargePermille
-        | Stat::TrainPermille => 1000,
+        | Stat::TrainPermille
+        | Stat::CostPermille
+        | Stat::RelicGoldPermille
+        | Stat::HpPermille
+        | Stat::TradeGoldPermille => 1000,
     }
 }
 
@@ -59,30 +67,12 @@ fn apply_effect(cur: i32, effect: &Effect) -> i32 {
     }
 }
 
-/// Applies every matching effect of `stat` from `player.techs`, in tech order
-/// and then definition order.
-fn apply_effects(
-    data: &GameData,
-    player: &Player,
-    stat: Stat,
-    mut cur: i32,
-    matches: impl Fn(&Effect) -> bool,
-) -> i32 {
-    for &tech_id in &player.techs {
-        let Some(tech) = data.tech(tech_id) else {
-            continue;
-        };
-        for effect in &tech.effects {
-            if effect.stat == stat && matches(effect) {
-                cur = apply_effect(cur, effect);
-            }
-        }
-    }
-    cur
+fn era_ok(effect: &Effect, era: u8) -> bool {
+    effect.era == 0 || era >= effect.era
 }
 
 /// Empty tags match everything; otherwise any tag must match.
-fn tagged(effect: &Effect, matches: impl Fn(&str) -> bool) -> bool {
+pub(crate) fn tagged(effect: &Effect, matches: impl Fn(&str) -> bool) -> bool {
     effect.tags.is_empty() || effect.tags.iter().any(|tag| matches(tag))
 }
 
@@ -126,57 +116,159 @@ fn affordable(player: &Player, cost: &Cost) -> bool {
 }
 
 impl World {
+    /// Calls `apply` for every effect of `stat` from the owner's faction, then
+    /// same-team factions (in player order), then researched technologies.
+    pub(crate) fn for_each_effect(
+        &self,
+        owner: PlayerId,
+        stat: Stat,
+        apply: &mut impl FnMut(&Effect),
+    ) {
+        let Some(player) = self.player(owner) else {
+            return;
+        };
+        let era = player.era;
+        if let Some(faction) = player.faction.and_then(|id| self.data.faction(id)) {
+            for effect in &faction.effects {
+                if effect.stat == stat && era_ok(effect, era) {
+                    apply(effect);
+                }
+            }
+        }
+        let team = self.team_of(owner);
+        for source in &self.players {
+            if !source.active || self.team_of(source.id) != team {
+                continue;
+            }
+            if let Some(faction) = source.faction.and_then(|id| self.data.faction(id)) {
+                for effect in &faction.team_effects {
+                    if effect.stat == stat && era_ok(effect, era) {
+                        apply(effect);
+                    }
+                }
+            }
+        }
+        for &tech_id in &player.techs {
+            if let Some(tech) = self.data.tech(tech_id) {
+                for effect in &tech.effects {
+                    if effect.stat == stat && era_ok(effect, era) {
+                        apply(effect);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn resolve_stat(
+        &self,
+        owner: PlayerId,
+        stat: Stat,
+        base: i32,
+        matches: impl Fn(&Effect) -> bool,
+    ) -> i32 {
+        let mut cur = base;
+        self.for_each_effect(owner, stat, &mut |effect| {
+            if matches(effect) {
+                cur = apply_effect(cur, effect);
+            }
+        });
+        cur
+    }
+
+    /// Building key of the line `def` belongs to: its own `from`, or the
+    /// base unit's `from` for upgrade rows without one.
+    pub(crate) fn unit_building_key<'a>(&'a self, def: &UnitDef) -> Option<&'a str> {
+        let from = def.from.or_else(|| {
+            let base = self.data.unit_key(&def.line)?;
+            self.data.unit(base)?.from
+        })?;
+        self.data
+            .building(from)
+            .map(|building| building.key.as_str())
+    }
+
+    fn unit_tags(&self, def: &UnitDef, effect: &Effect) -> bool {
+        let from_key = self.unit_building_key(def);
+        tagged(effect, |tag| {
+            tag == def.key
+                || tag == def.line
+                || def.tags.iter().any(|unit_tag| unit_tag == tag)
+                || from_key == Some(tag)
+        })
+    }
+
+    fn building_tags(def: &BuildingDef, effect: &Effect) -> bool {
+        tagged(effect, |tag| tag == "building" || tag == def.key)
+    }
+
     /// Effective value of `stat` for a unit of `def` owned by `owner`.
     pub fn unit_stat(&self, owner: PlayerId, def: &UnitDef, stat: Stat) -> i32 {
+        if self.player(owner).is_none() {
+            return base_stat(def, stat);
+        }
+        if stat == Stat::Hp {
+            let base = self.resolve_stat(owner, Stat::HpPermille, def.hp, |effect| {
+                self.unit_tags(def, effect)
+            });
+            return self.resolve_stat(owner, stat, base, |effect| self.unit_tags(def, effect));
+        }
         let base = base_stat(def, stat);
-        let Some(player) = self.player(owner) else {
-            return base;
-        };
-        apply_effects(&self.data, player, stat, base, |effect| {
-            tagged(effect, |tag| {
-                tag == def.key || def.tags.iter().any(|unit_tag| unit_tag == tag)
-            })
-        })
+        self.resolve_stat(owner, stat, base, |effect| self.unit_tags(def, effect))
     }
 
     /// Maximum HP of a building of `def` owned by `owner`.
     pub fn building_hp_max(&self, owner: PlayerId, def: &BuildingDef) -> i32 {
-        let Some(player) = self.player(owner) else {
+        if self.player(owner).is_none() {
             return def.hp;
-        };
-        apply_effects(
-            &self.data,
-            player,
-            Stat::BuildingHpPermille,
-            def.hp,
-            |effect| tagged(effect, |tag| tag == "building"),
-        )
+        }
+        let base = self
+            .resolve_stat(owner, Stat::BuildingHpPermille, 1000, |effect| {
+                Self::building_tags(def, effect)
+            })
+            .max(0);
+        clamp_i32(i64::from(def.hp) * i64::from(base) / 1000)
     }
 
     /// Effective value of `stat` for a building of `def` owned by `owner`.
-    ///
-    /// Building-tagged technology effects are applied in research order, exactly
-    /// like [`World::unit_stat`]. `Stat::RangeTiles` additionally adds the
-    /// `ArrowRangeTiles` effects tagged `building` (the loaded `arrow_slits`
-    /// effect), so tower range checks see "+1 range towers" through the data.
     pub fn building_stat(&self, owner: PlayerId, def: &BuildingDef, stat: Stat) -> i32 {
+        if self.player(owner).is_none() {
+            return base_building_stat(def, stat);
+        }
+        let matcher = |effect: &Effect| Self::building_tags(def, effect);
         let base = base_building_stat(def, stat);
-        let Some(player) = self.player(owner) else {
-            return base;
-        };
-        let building_tags = |effect: &Effect| tagged(effect, |tag| tag == "building");
-        let value = apply_effects(&self.data, player, stat, base, building_tags);
+        let value = self.resolve_stat(owner, stat, base, matcher);
         if stat == Stat::RangeTiles {
-            apply_effects(
-                &self.data,
-                player,
-                Stat::ArrowRangeTiles,
-                value,
-                building_tags,
-            )
+            self.resolve_stat(owner, Stat::ArrowRangeTiles, value, matcher)
         } else {
             value
         }
+    }
+
+    /// Constructor progress multiplier (permille) for a building of `def`.
+    ///
+    /// Empty-tag build-speed effects are unit (builder) effects handled by
+    /// `construct` through the builder's `unit_stat`; building-keyed effects
+    /// (faction and team bonuses) multiply the site's progress rate here.
+    pub fn build_permille(&self, owner: PlayerId, def: &BuildingDef) -> i32 {
+        self.resolve_stat(owner, Stat::BuildPermille, 1000, |effect| {
+            !effect.tags.is_empty() && Self::building_tags(def, effect)
+        })
+    }
+
+    /// Relic gold income multiplier (permille) for `owner`.
+    pub fn relic_gold_permille(&self, owner: PlayerId) -> i32 {
+        self.resolve_stat(owner, Stat::RelicGoldPermille, 1000, |_| true)
+    }
+
+    /// Trade gold income multiplier (permille) for `owner`.
+    pub fn trade_gold_permille(&self, owner: PlayerId) -> i32 {
+        self.resolve_stat(owner, Stat::TradeGoldPermille, 1000, |_| true)
+    }
+
+    /// True when `owner` still has the free first Abbey technology available.
+    pub fn free_first_abbey_tech(&self, owner: PlayerId) -> bool {
+        self.player(owner).is_some_and(|p| !p.free_abbey_tech_used)
+            && self.resolve_stat(owner, Stat::FreeFirstAbbeyTech, 0, |_| true) > 0
     }
 
     /// True when `owner` may start researching `tech` right now.
@@ -187,6 +279,9 @@ impl World {
         let Some(def) = self.data.tech(tech) else {
             return false;
         };
+        if !self.faction_allows_def(owner, tech) {
+            return false;
+        }
         let active: Vec<DefId> = self
             .entities
             .iter()
@@ -233,16 +328,12 @@ impl World {
             (false, true) => alt_ok,
             (false, false) => true,
         };
-        requirements_ok && affordable(player, &def.cost)
+        requirements_ok && affordable(player, &self.tech_cost(owner, def))
     }
 
-    /// Gather-speed multiplier in permille for a unit working a node of
-    /// `node_key`. Effect tags name node keys; empty tags match every node.
+    /// Gather-speed multiplier in permille for a unit working a node of `node_key`.
     pub fn gather_permille(&self, owner: PlayerId, _def: &UnitDef, node_key: &str) -> i32 {
-        let Some(player) = self.player(owner) else {
-            return 1000;
-        };
-        apply_effects(&self.data, player, Stat::GatherPermille, 1000, |effect| {
+        self.resolve_stat(owner, Stat::GatherPermille, 1000, |effect| {
             tagged(effect, |tag| tag == node_key)
         })
     }

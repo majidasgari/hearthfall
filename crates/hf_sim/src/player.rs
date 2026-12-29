@@ -14,6 +14,8 @@ pub struct Player {
     /// Team number; players on the same team are allied (task 12.1). Defaults to
     /// the player's slot index so every player starts on their own team.
     pub team: u8,
+    /// Chosen faction definition, if any (task 15.1).
+    pub faction: Option<DefId>,
     pub active: bool,
     pub resources: [i64; 4],
     /// Current era; every player starts in Era I (Founding).
@@ -27,6 +29,8 @@ pub struct Player {
     pub vision: Vec<u8>,
     /// Relics deposited in this player's Abbeys (task 14.2).
     pub relics: u8,
+    /// True after the faction's free first Abbey technology was used (task 15.1).
+    pub free_abbey_tech_used: bool,
 }
 
 impl Player {
@@ -38,6 +42,7 @@ impl Player {
         Self {
             id,
             team: id.0,
+            faction: None,
             active: id.is_player(),
             resources: STARTING_RESOURCES,
             era: 1,
@@ -45,6 +50,7 @@ impl Player {
             pop_limit: 200,
             vision: Vec::new(),
             relics: 0,
+            free_abbey_tech_used: false,
         }
     }
 }

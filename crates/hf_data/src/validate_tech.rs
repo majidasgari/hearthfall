@@ -3,8 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use hf_core::Resource;
+
 use crate::defs_node::RawNode;
-use crate::defs_tech::{Op, RawTech, Stat, TechKind};
+use crate::defs_tech::{Op, RawEffect, RawTech, Stat, TechKind};
 use crate::validate::{TAG_VOCABULARY, check_cost, fits_seconds};
 
 #[derive(Clone, Copy)]
@@ -13,6 +15,7 @@ pub(crate) enum Kind {
     Building,
     Node,
     Tech,
+    Faction,
 }
 
 impl Kind {
@@ -22,6 +25,7 @@ impl Kind {
             Kind::Building => "building",
             Kind::Node => "node",
             Kind::Tech => "tech",
+            Kind::Faction => "faction",
         }
     }
 }
@@ -33,6 +37,7 @@ pub(crate) struct Report {
     pub building_messages: Vec<String>,
     pub node_messages: Vec<String>,
     pub tech_messages: Vec<String>,
+    pub faction_messages: Vec<String>,
 }
 
 impl Report {
@@ -41,30 +46,30 @@ impl Report {
             && self.building_messages.is_empty()
             && self.node_messages.is_empty()
             && self.tech_messages.is_empty()
+            && self.faction_messages.is_empty()
     }
 
-    pub(crate) fn file_label(&self) -> &'static str {
-        let mask = u8::from(!self.unit_messages.is_empty())
-            | (u8::from(!self.building_messages.is_empty()) << 1)
-            | (u8::from(!self.node_messages.is_empty()) << 2)
-            | (u8::from(!self.tech_messages.is_empty()) << 3);
-        match mask {
-            0 | 1 => "units.toml",
-            2 => "buildings.toml",
-            3 => "units.toml, buildings.toml",
-            4 => "resources.toml",
-            5 => "units.toml, resources.toml",
-            6 => "buildings.toml, resources.toml",
-            7 => "units.toml, buildings.toml, resources.toml",
-            8 => "techs.toml",
-            9 => "units.toml, techs.toml",
-            10 => "buildings.toml, techs.toml",
-            11 => "units.toml, buildings.toml, techs.toml",
-            12 => "resources.toml, techs.toml",
-            13 => "units.toml, resources.toml, techs.toml",
-            14 => "buildings.toml, resources.toml, techs.toml",
-            _ => "units.toml, buildings.toml, resources.toml, techs.toml",
+    pub(crate) fn file_label(&self) -> String {
+        let mut names = Vec::new();
+        if !self.unit_messages.is_empty() {
+            names.push("units.toml");
         }
+        if !self.building_messages.is_empty() {
+            names.push("buildings.toml");
+        }
+        if !self.node_messages.is_empty() {
+            names.push("resources.toml");
+        }
+        if !self.tech_messages.is_empty() {
+            names.push("techs.toml");
+        }
+        if !self.faction_messages.is_empty() {
+            names.push("factions.toml");
+        }
+        if names.is_empty() {
+            return "units.toml".to_owned();
+        }
+        names.join(", ")
     }
 
     pub(crate) fn messages(self) -> Vec<String> {
@@ -72,6 +77,7 @@ impl Report {
         messages.extend(self.building_messages);
         messages.extend(self.node_messages);
         messages.extend(self.tech_messages);
+        messages.extend(self.faction_messages);
         messages
     }
 
@@ -81,6 +87,7 @@ impl Report {
             Kind::Building => &mut self.building_messages,
             Kind::Node => &mut self.node_messages,
             Kind::Tech => &mut self.tech_messages,
+            Kind::Faction => &mut self.faction_messages,
         };
         messages.push(format!("{} \"{id}\": {detail}", kind.label()));
     }
@@ -118,7 +125,15 @@ pub(crate) fn validate_tech(
         }
         check_requires(report, id, &tech.requires, tech_map);
         check_kind(report, tech, id);
-        check_effects(report, tech, id, &node_ids, unit_map);
+        check_effects(
+            report,
+            Kind::Tech,
+            id,
+            &tech.effects,
+            &node_ids,
+            unit_map,
+            building_map,
+        );
         check_any(
             report,
             id,
@@ -211,35 +226,59 @@ fn check_kind(report: &mut Report, tech: &RawTech, id: &str) {
     }
 }
 
-fn check_effects(
+pub(crate) fn check_effects(
     report: &mut Report,
-    tech: &RawTech,
+    kind: Kind,
     id: &str,
+    effects: &[RawEffect],
     node_ids: &BTreeSet<&str>,
     unit_map: &BTreeMap<&str, usize>,
+    building_map: &BTreeMap<&str, usize>,
 ) {
-    for effect in &tech.effects {
+    for effect in effects {
         let stat = Stat::parse(&effect.stat);
         let op = Op::parse(&effect.op);
         if stat.is_none() {
-            issue(
-                report,
+            report.push(
+                kind,
                 id,
                 format_args!("effect stat unknown \"{}\"", effect.stat),
             );
         }
         if op.is_none() {
-            issue(
-                report,
+            report.push(
+                kind,
                 id,
                 format_args!("effect op unknown \"{}\"", effect.op),
             );
         }
-        if op == Some(Op::MulPermille) && effect.value <= 0 {
-            issue(
-                report,
+        if op == Some(Op::MulPermille) {
+            if effect.value < 0 {
+                report.push(
+                    kind,
+                    id,
+                    format_args!("effect mul_permille value {} must be >= 0", effect.value),
+                );
+            } else if effect.value == 0 && stat != Some(Stat::CostPermille) {
+                report.push(
+                    kind,
+                    id,
+                    format_args!("effect mul_permille value 0 must be > 0"),
+                );
+            }
+        }
+        if !(0..=4).contains(&effect.era) {
+            report.push(
+                kind,
                 id,
-                format_args!("effect mul_permille value {} must be > 0", effect.value),
+                format_args!("effect era {} out of range 0..=4", effect.era),
+            );
+        }
+        if !effect.res.is_empty() && Resource::from_key(&effect.res).is_none() {
+            report.push(
+                kind,
+                id,
+                format_args!("effect res unknown resource \"{}\"", effect.res),
             );
         }
         let Some(stat) = stat else {
@@ -248,17 +287,18 @@ fn check_effects(
         for tag in &effect.tags {
             if stat == Stat::GatherPermille {
                 if !node_ids.contains(tag.as_str()) {
-                    issue(
-                        report,
+                    report.push(
+                        kind,
                         id,
                         format_args!("effect gather_permille tag unknown node \"{tag}\""),
                     );
                 }
             } else if !TAG_VOCABULARY.contains(&tag.as_str())
                 && !unit_map.contains_key(tag.as_str())
+                && !building_map.contains_key(tag.as_str())
             {
-                issue(
-                    report,
+                report.push(
+                    kind,
                     id,
                     format_args!("effect tag unknown unit tag or unit \"{tag}\""),
                 );

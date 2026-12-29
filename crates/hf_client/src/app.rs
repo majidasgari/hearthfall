@@ -81,6 +81,8 @@ pub struct App {
     pub desync: Option<u32>,
     /// State of the `--demo support` script.
     pub support: crate::app_support::SupportState,
+    /// State of the `--demo factions` scenario.
+    pub faction: crate::app_faction::FactionState,
 }
 
 impl App {
@@ -92,6 +94,7 @@ impl App {
         let mut tech_hall = None;
         let mut battle_army = Vec::new();
         let mut support = crate::app_support::SupportState::default();
+        let mut faction = crate::app_faction::FactionState::default();
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
             Demo::Pathing => pathing_setup(),
@@ -127,6 +130,11 @@ impl App {
             Demo::Support => {
                 let setup = crate::app_support::support_setup();
                 support = setup.state;
+                (Some(setup.session), Vec::new(), Vec::new())
+            }
+            Demo::Factions => {
+                let setup = crate::app_faction::faction_setup();
+                faction = setup.state;
                 (Some(setup.session), Vec::new(), Vec::new())
             }
             _ => (None, Vec::new(), Vec::new()),
@@ -169,6 +177,7 @@ impl App {
             net_chat: Vec::new(),
             desync: None,
             support,
+            faction,
         }
     }
 

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::entity::Entity;
 use crate::event::SimEvent;
+use crate::systems::faction;
 use crate::world::World;
 
 #[path = "projectile_naval.rs"]
@@ -129,11 +130,8 @@ pub fn fire(
     let built_from_def = def.def_id;
     let accuracy_permille = def.accuracy_permille;
     let kind = kind_for(def);
-    let splash_radius = if def.key == "gun_carrack" {
-        500
-    } else {
-        kind.splash_radius()
-    };
+    let splash = def.key == "gun_carrack" || def.special.iter().any(|s| s == "splash");
+    let splash_radius = if splash { 500 } else { kind.splash_radius() };
 
     let mut aim = lead_target(world, owner, target, target_pos, attacker_pos, kind.speed());
     if world.rng.below(1000) >= u32::from(accuracy_permille) {
@@ -161,7 +159,6 @@ pub fn fire(
     });
     true
 }
-
 /// Advances every projectile and resolves the ones that arrived.
 pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
     trigger_powder_rafts(world, events);
@@ -263,7 +260,6 @@ fn advance(projectile: &mut Projectile, step: i32, remaining: i64) {
 fn clamp_i32(value: i128) -> i32 {
     value.clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32
 }
-
 /// Resolves an arrived projectile: primary hit, splash and Bolt pierce.
 fn resolve(world: &mut World, events: &mut Vec<SimEvent>, projectile: &Projectile) {
     events.push(SimEvent::ProjectileHit {
@@ -276,6 +272,9 @@ fn resolve(world: &mut World, events: &mut Vec<SimEvent>, projectile: &Projectil
     let ranged = projectile.kind != ProjectileKind::Boulder;
     let primary_damage = hit_damage(world, projectile, primary, ranged);
     apply_damage(world, events, primary, primary_damage);
+    if faction::slows(world, projectile.built_from_def) {
+        faction::apply_slow(world, primary);
+    }
 
     let wide_bullet = projectile.kind == ProjectileKind::Bullet
         && projectile.splash_radius > ProjectileKind::Bullet.splash_radius();
@@ -339,9 +338,11 @@ fn splash(
     for target in targets {
         let damage = hit_damage(world, projectile, target, ranged);
         apply_damage(world, events, target, (damage / 2).max(1));
+        if faction::slows(world, projectile.built_from_def) {
+            faction::apply_slow(world, target);
+        }
     }
 }
-
 /// Full damage to every other hostile entity inside the Bolt pierce corridor.
 fn pierce(
     world: &mut World,

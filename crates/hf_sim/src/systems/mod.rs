@@ -2,10 +2,12 @@
 
 pub mod combat;
 pub mod construct;
+mod construct_repair;
 pub mod contact;
 pub mod convert;
 pub mod death;
 pub mod diplomacy;
+pub mod faction;
 pub mod garrison;
 pub mod gate;
 pub mod gather;

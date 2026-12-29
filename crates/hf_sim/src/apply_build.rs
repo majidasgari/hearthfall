@@ -47,7 +47,7 @@ pub(crate) fn build_command(
     if !world.can_place(def, tile) || world.footprint_has_unit(building_def, tile) {
         return false;
     }
-    let cost = building_def.cost;
+    let cost = world.building_cost(issuer, building_def);
     if !affordable(&player.resources, &cost) {
         return false;
     }
@@ -128,6 +128,9 @@ pub(crate) fn train_command(
     let Some(unit_def) = world.data.unit(def) else {
         return false;
     };
+    if !world.faction_allows_def(issuer, def) {
+        return false;
+    }
     if unit_def.from != Some(entity.def) {
         return false;
     }
@@ -142,7 +145,7 @@ pub(crate) fn train_command(
     if unit_def.era > player.era {
         return false;
     }
-    let cost = unit_def.cost;
+    let cost = world.unit_cost(issuer, unit_def);
     let train_permille = world
         .unit_stat(issuer, unit_def, hf_data::Stat::TrainPermille)
         .max(0);
@@ -186,6 +189,7 @@ pub(crate) fn train_command(
             state.queue.push(QueueItem {
                 def,
                 ticks_left: train_ticks,
+                paid: cost,
             });
         }
         changed = true;
@@ -215,10 +219,7 @@ pub(crate) fn cancel_queue_command(
         };
         item
     };
-    let Some(unit_def) = world.data.unit(item.def) else {
-        return false;
-    };
-    let cost = unit_def.cost;
+    let cost = item.paid;
     if let Some(player) = world.players.get_mut(issuer.index()) {
         for resource in COMPONENTS {
             player.resources[resource.index()] += cost.get(resource);

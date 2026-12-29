@@ -54,10 +54,15 @@ pub enum Stat {
     FaithRechargePermille,
     ArrowRangeTiles,
     TrainPermille,
+    CostPermille,
+    RelicGoldPermille,
+    HpPermille,
+    FreeFirstAbbeyTech,
+    TradeGoldPermille,
 }
 
 /// Every stat accepted in `techs.toml`, used by the validator and the loader.
-pub const STAT_KEYS: [(&str, Stat); 16] = [
+pub const STAT_KEYS: [(&str, Stat); 21] = [
     ("attack", Stat::Attack),
     ("armor_melee", Stat::ArmorMelee),
     ("armor_pierce", Stat::ArmorPierce),
@@ -74,6 +79,11 @@ pub const STAT_KEYS: [(&str, Stat); 16] = [
     ("faith_recharge_permille", Stat::FaithRechargePermille),
     ("arrow_range_tiles", Stat::ArrowRangeTiles),
     ("train_permille", Stat::TrainPermille),
+    ("cost_permille", Stat::CostPermille),
+    ("relic_gold_permille", Stat::RelicGoldPermille),
+    ("hp_permille", Stat::HpPermille),
+    ("free_first_abbey_tech", Stat::FreeFirstAbbeyTech),
+    ("trade_gold_permille", Stat::TradeGoldPermille),
 ];
 
 impl Stat {
@@ -131,6 +141,10 @@ pub struct Effect {
     pub op: Op,
     pub value: i32,
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub era: u8,
+    #[serde(default)]
+    pub res: String,
 }
 
 /// One loaded technology definition.
@@ -156,7 +170,7 @@ impl GameData {
     pub fn tech(&self, id: DefId) -> Option<&TechDef> {
         match self.def(id)? {
             Def::Tech(tech) => Some(tech),
-            Def::Unit(_) | Def::Building(_) | Def::Node(_) => None,
+            Def::Unit(_) | Def::Building(_) | Def::Node(_) | Def::Faction(_) => None,
         }
     }
 
@@ -167,7 +181,7 @@ impl GameData {
     pub fn techs(&self) -> impl Iterator<Item = &TechDef> {
         self.defs.iter().filter_map(|def| match def {
             Def::Tech(tech) => Some(tech),
-            Def::Unit(_) | Def::Building(_) | Def::Node(_) => None,
+            Def::Unit(_) | Def::Building(_) | Def::Node(_) | Def::Faction(_) => None,
         })
     }
 
@@ -193,6 +207,10 @@ pub(crate) struct RawEffect {
     pub value: i32,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub era: i64,
+    #[serde(default)]
+    pub res: String,
 }
 
 fn default_kind() -> String {
@@ -283,28 +301,7 @@ pub(crate) fn convert_tech(
             raw.requires_any_alt_n
         )
     })?;
-    let effects = raw
-        .effects
-        .into_iter()
-        .map(|effect| {
-            let stat = Stat::parse(&effect.stat).ok_or_else(|| {
-                load_error!(
-                    TECHS_FILE,
-                    "tech \"{id}\": unknown stat \"{}\"",
-                    effect.stat
-                )
-            })?;
-            let op = Op::parse(&effect.op).ok_or_else(|| {
-                load_error!(TECHS_FILE, "tech \"{id}\": unknown op \"{}\"", effect.op)
-            })?;
-            Ok(Effect {
-                stat,
-                op,
-                value: effect.value,
-                tags: effect.tags,
-            })
-        })
-        .collect::<Result<Vec<_>, LoadError>>()?;
+    let effects = convert_effects(raw.effects, "tech", id, TECHS_FILE)?;
     Ok(TechDef {
         def_id,
         key: raw.id,
@@ -321,4 +318,32 @@ pub(crate) fn convert_tech(
         requires_any_alt,
         requires_any_alt_n,
     })
+}
+
+/// Converts a list of validated raw effects into their loaded form.
+pub(crate) fn convert_effects(
+    effects: Vec<RawEffect>,
+    owner: &str,
+    id: &str,
+    file: &str,
+) -> Result<Vec<Effect>, LoadError> {
+    effects
+        .into_iter()
+        .map(|effect| {
+            let stat = Stat::parse(&effect.stat).ok_or_else(|| {
+                load_error!(file, "{owner} \"{id}\": unknown stat \"{}\"", effect.stat)
+            })?;
+            let op = Op::parse(&effect.op).ok_or_else(|| {
+                load_error!(file, "{owner} \"{id}\": unknown op \"{}\"", effect.op)
+            })?;
+            Ok(Effect {
+                stat,
+                op,
+                value: effect.value,
+                tags: effect.tags,
+                era: effect.era as u8,
+                res: effect.res,
+            })
+        })
+        .collect()
 }

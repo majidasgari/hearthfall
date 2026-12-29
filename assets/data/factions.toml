@@ -1,0 +1,122 @@
+# Hearthfall faction definitions (phase 16).
+
+[[faction]]
+id = "aldermere"
+name = "Aldermere"
+unit = "mere_longbow"
+unit_upgrade = "mere_longbow_4"
+tech_3 = "yew_staves"
+tech_4 = "volley_drill"
+effects = [
+  { stat = "range_tiles", op = "add", value = 1, tags = ["archer"], era = 3 },
+  { stat = "range_tiles", op = "add", value = 1, tags = ["archer"], era = 4 },
+  { stat = "cost_permille", op = "mul_permille", value = 750, tags = ["field"] },
+]
+team_effects = [
+  { stat = "train_permille", op = "mul_permille", value = 870, tags = ["archery_yard"] },
+]
+
+[[faction]]
+id = "korvash"
+name = "Korvash"
+unit = "steppe_lasso"
+unit_upgrade = "steppe_lasso_4"
+tech_3 = "remount"
+tech_4 = "endless_herds"
+effects = [
+  { stat = "cost_permille", op = "mul_permille", value = 900, tags = ["stables"] },
+  { stat = "gather_permille", op = "mul_permille", value = 1150, tags = ["goat", "elk", "tusker"] },
+]
+team_effects = [
+  { stat = "sight_tiles", op = "add", value = 3, tags = ["outrider"] },
+]
+
+[[faction]]
+id = "durnholt"
+name = "Durnholt"
+unit = "shieldbreaker"
+unit_upgrade = "shieldbreaker_4"
+tech_3 = "deep_foundations"
+tech_4 = "iron_gates"
+effects = [
+  { stat = "building_hp_permille", op = "mul_permille", value = 1200, tags = ["building"] },
+  { stat = "gather_permille", op = "mul_permille", value = 1150, tags = ["stone"] },
+]
+team_effects = [
+  { stat = "sight_tiles", op = "add", value = 2, tags = ["watchtower", "bombard_tower"] },
+]
+
+[[faction]]
+id = "saltreach"
+name = "Saltreach"
+unit = "reef_corsair"
+unit_upgrade = "reef_corsair_4"
+tech_3 = "tar_hulls"
+tech_4 = "free_ports"
+effects = [
+  { stat = "cost_permille", op = "mul_permille", value = 850, tags = ["ship"] },
+  { stat = "trade_gold_permille", op = "mul_permille", value = 1200, tags = [] },
+]
+team_effects = [
+  { stat = "sight_tiles", op = "add", value = 4, tags = ["harbor"] },
+]
+
+[[faction]]
+id = "vaelmark"
+name = "Vaelmark"
+unit = "oathsworn"
+unit_upgrade = "oathsworn_4"
+tech_3 = "war_songs"
+tech_4 = "last_stand"
+effects = [
+  { stat = "cost_permille", op = "mul_permille", value = 800, tags = ["levy"] },
+  { stat = "speed_permille", op = "mul_permille", value = 1100, tags = ["infantry"], era = 2 },
+]
+team_effects = [
+  { stat = "train_permille", op = "mul_permille", value = 870, tags = ["barracks"] },
+]
+
+[[faction]]
+id = "sunmarch"
+name = "Sunmarch"
+unit = "sun_lancer"
+unit_upgrade = "sun_lancer_4"
+tech_3 = "pilgrim_roads"
+tech_4 = "radiant_order"
+effects = [
+  { stat = "hp_permille", op = "mul_permille", value = 1500, tags = ["chaplain"] },
+  { stat = "free_first_abbey_tech", op = "add", value = 1, tags = [] },
+]
+team_effects = [
+  { stat = "relic_gold_permille", op = "mul_permille", value = 1250, tags = [] },
+]
+
+[[faction]]
+id = "thornwood"
+name = "Thornwood"
+unit = "briar_stalker"
+unit_upgrade = "briar_stalker_4"
+tech_3 = "snares"
+tech_4 = "living_walls"
+effects = [
+  { stat = "gather_permille", op = "mul_permille", value = 1150, tags = ["tree"] },
+  { stat = "cost_permille", op = "mul_permille", value = 0, tags = ["sawpit"], res = "food" },
+]
+team_effects = [
+  { stat = "cost_permille", op = "mul_permille", value = 0, tags = ["outpost"], res = "stone" },
+]
+
+[[faction]]
+id = "ashfeld"
+name = "Ashfeld"
+unit = "ember_cannoneer"
+unit_upgrade = "ember_cannoneer_4"
+tech_3 = "fine_powder"
+tech_4 = "long_barrels"
+effects = [
+  { stat = "cost_permille", op = "mul_permille", value = 850, tags = ["siege"] },
+  { stat = "cost_permille", op = "mul_permille", value = 750, tags = ["forge"], res = "food" },
+]
+team_effects = [
+  { stat = "build_permille", op = "mul_permille", value = 1200, tags = ["engine_works"] },
+]

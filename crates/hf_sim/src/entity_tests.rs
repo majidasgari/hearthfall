@@ -75,6 +75,8 @@ fn entity_postcard_roundtrip() {
             trade_home: None,
             trade_far: None,
             trade_leg: 1,
+            slow_ticks: 0,
+            slow_permille: 1000,
         }),
         ..sample(8, None)
     };
@@ -151,6 +153,8 @@ fn idle_unit_state_is_aggressive_facing_east_with_no_order() {
             trade_home: None,
             trade_far: None,
             trade_leg: 0,
+            slow_ticks: 0,
+            slow_permille: 1000,
         }
     );
     assert_eq!(unit.route, Route::None);

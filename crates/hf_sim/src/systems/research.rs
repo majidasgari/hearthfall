@@ -48,7 +48,12 @@ fn take_tick(world: &mut World, building: EntityId) -> Option<(DefId, u32)> {
     }
     let (tech, ticks_left) = state.research?;
     let left = ticks_left.saturating_sub(1);
-    state.research = if left == 0 { None } else { Some((tech, left)) };
+    if left == 0 {
+        state.research = None;
+        state.research_free = false;
+    } else {
+        state.research = Some((tech, left));
+    }
     Some((tech, left))
 }
 

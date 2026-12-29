@@ -49,14 +49,19 @@ pub(crate) fn panel_buttons(
         return Vec::new();
     }
     match (selection.is_empty(), building) {
-        (false, _) => unit_buttons(world, data, selection),
+        (false, _) => unit_buttons(world, data, player, selection),
         (true, Some(id)) => building_buttons(world, data, player, id),
         (true, None) => Vec::new(),
     }
 }
 
 /// Unit mode: builder palette (when a builder is selected), stances, Stop.
-fn unit_buttons(world: &World, data: &GameData, selection: &Selection) -> Vec<PanelButton> {
+fn unit_buttons(
+    world: &World,
+    data: &GameData,
+    player: PlayerId,
+    selection: &Selection,
+) -> Vec<PanelButton> {
     let mut buttons = Vec::new();
     let has_builder = selection.units.iter().any(|&id| {
         world
@@ -76,7 +81,7 @@ fn unit_buttons(world: &World, data: &GameData, selection: &Selection) -> Vec<Pa
                 slot,
                 action: PanelAction::Build(building.def_id),
                 label: initial(&building.name),
-                tooltip: building_tooltip(building),
+                tooltip: building_tooltip(world, player, building),
                 enabled: true,
             });
         }
@@ -122,23 +127,30 @@ fn building_buttons(
         if unit.from != Some(building_def) {
             continue;
         }
+        if !world.faction_allows_def(player, unit.def_id) {
+            continue;
+        }
         if unit
             .requires_tech
             .is_some_and(|t| !world.has_tech(player, t))
         {
             continue;
         }
-        let enabled = affordable(player_state, &unit.cost) && unit.era <= player_state.era;
+        let enabled = affordable(player_state, &world.unit_cost(player, unit))
+            && unit.era <= player_state.era;
         push_button(
             &mut buttons,
             PanelAction::Train(unit.def_id),
             short_label(&unit.name),
-            unit_tooltip(unit),
+            unit_tooltip(world, player, unit),
             enabled,
         );
     }
     for tech in data.techs() {
         if tech.building != building_def {
+            continue;
+        }
+        if !world.faction_allows_def(player, tech.def_id) {
             continue;
         }
         let listed = match tech.kind {
@@ -157,7 +169,7 @@ fn building_buttons(
             &mut buttons,
             PanelAction::Research(tech.def_id),
             tech_label(tech),
-            tech_tooltip(tech),
+            tech_tooltip(world, player, tech),
             enabled,
         );
     }
@@ -267,21 +279,23 @@ fn cost_line(cost: &Cost) -> String {
 }
 
 /// Tooltip for a builder-palette building: name, cost and build time.
-pub(crate) fn building_tooltip(def: &BuildingDef) -> String {
+pub(crate) fn building_tooltip(world: &World, player: PlayerId, def: &BuildingDef) -> String {
+    let cost = world.building_cost(player, def);
     format!(
         "{}\n{}\nBuild: {}s",
         def.name,
-        cost_line(&def.cost),
+        cost_line(&cost),
         def.build_ticks / 20
     )
 }
 
 /// Tooltip for a train button: name, cost, stats and train time.
-pub(crate) fn unit_tooltip(def: &UnitDef) -> String {
+pub(crate) fn unit_tooltip(world: &World, player: PlayerId, def: &UnitDef) -> String {
+    let cost = world.unit_cost(player, def);
     format!(
         "{}\n{}\nHP {} Attack {}\nArmor {}/{}\nTrain: {}s",
         def.name,
-        cost_line(&def.cost),
+        cost_line(&cost),
         def.hp,
         def.attack,
         def.armor_melee,
@@ -291,11 +305,12 @@ pub(crate) fn unit_tooltip(def: &UnitDef) -> String {
 }
 
 /// Tooltip for a research button: name, cost, research time and effects.
-pub(crate) fn tech_tooltip(tech: &TechDef) -> String {
+pub(crate) fn tech_tooltip(world: &World, player: PlayerId, tech: &TechDef) -> String {
+    let cost = world.tech_cost(player, tech);
     format!(
         "{}\n{}\nResearch: {}s\n{}",
         tech.name,
-        cost_line(&tech.cost),
+        cost_line(&cost),
         tech.research_ticks / 20,
         effect_summary(tech)
     )
@@ -352,6 +367,11 @@ fn stat_label(stat: Stat) -> &'static str {
         Stat::FaithRechargePermille => "Faith Recharge",
         Stat::ArrowRangeTiles => "Arrow Range",
         Stat::TrainPermille => "Train Speed",
+        Stat::CostPermille => "Cost",
+        Stat::RelicGoldPermille => "Relic Gold",
+        Stat::HpPermille => "HP Multiplier",
+        Stat::FreeFirstAbbeyTech => "Free Abbey Tech",
+        Stat::TradeGoldPermille => "Trade Gold",
     }
 }
 
@@ -373,3 +393,7 @@ fn flag_text(key: &str) -> Option<&'static str> {
 #[cfg(test)]
 #[path = "command_panel_actions_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "command_panel_actions_faction_tests.rs"]
+mod faction_tests;

@@ -862,3 +862,365 @@ special = []
 sight = 6
 accuracy = 1000
 carry = 10
+
+# --- Faction unique units (phase 16) ---
+
+[[unit]]
+id = "mere_longbow"
+name = "Mere Longbow"
+era = 3
+from = "keep"
+cost = { food = 140, timber = 90 }
+train_s = 34
+hp = 85
+attack = 10
+armor_melee = 0
+armor_pierce = 0
+range = 9
+min_range = 0
+reload_ms = 2600
+speed = 920
+line = "mere_longbow"
+upgrades_to = "mere_longbow_4"
+tags = ["archer"]
+bonuses = []
+special = []
+sight = 7
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "mere_longbow_4"
+name = "Mere Longbow IV"
+era = 4
+cost = { food = 210, timber = 140 }
+hp = 100
+attack = 13
+armor_melee = 0
+armor_pierce = 1
+range = 10
+min_range = 0
+reload_ms = 2400
+speed = 940
+line = "mere_longbow"
+tags = ["archer"]
+bonuses = []
+special = []
+sight = 7
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "steppe_lasso"
+name = "Steppe Lasso"
+era = 3
+from = "keep"
+cost = { food = 110, gold = 70 }
+train_s = 32
+hp = 105
+attack = 10
+armor_melee = 1
+armor_pierce = 0
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 1400
+line = "steppe_lasso"
+upgrades_to = "steppe_lasso_4"
+tags = ["cavalry", "mounted"]
+bonuses = []
+special = ["slow"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "steppe_lasso_4"
+name = "Steppe Lasso IV"
+era = 4
+cost = { food = 165, gold = 105 }
+hp = 125
+attack = 13
+armor_melee = 1
+armor_pierce = 1
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 1460
+line = "steppe_lasso"
+tags = ["cavalry", "mounted"]
+bonuses = []
+special = ["slow"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "shieldbreaker"
+name = "Shieldbreaker"
+era = 3
+from = "keep"
+cost = { food = 130, timber = 40 }
+train_s = 33
+hp = 115
+attack = 12
+armor_melee = 1
+armor_pierce = 1
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 940
+line = "shieldbreaker"
+upgrades_to = "shieldbreaker_4"
+tags = ["infantry"]
+bonuses = [{ against = "building", amount = 25 }]
+special = []
+sight = 5
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "shieldbreaker_4"
+name = "Shieldbreaker IV"
+era = 4
+cost = { food = 195, timber = 60 }
+hp = 135
+attack = 15
+armor_melee = 2
+armor_pierce = 1
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 940
+line = "shieldbreaker"
+tags = ["infantry"]
+bonuses = [{ against = "building", amount = 35 }]
+special = []
+sight = 5
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "reef_corsair"
+name = "Reef Corsair"
+era = 3
+from = "keep"
+cost = { food = 90, gold = 80 }
+train_s = 32
+hp = 100
+attack = 10
+armor_melee = 0
+armor_pierce = 1
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 1000
+line = "reef_corsair"
+upgrades_to = "reef_corsair_4"
+tags = ["infantry"]
+bonuses = []
+special = ["amphibious"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "reef_corsair_4"
+name = "Reef Corsair IV"
+era = 4
+cost = { food = 135, gold = 120 }
+hp = 120
+attack = 13
+armor_melee = 1
+armor_pierce = 1
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 1020
+line = "reef_corsair"
+tags = ["infantry"]
+bonuses = []
+special = ["amphibious"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "oathsworn"
+name = "Oathsworn"
+era = 3
+from = "keep"
+cost = { food = 130, gold = 90 }
+train_s = 36
+hp = 140
+attack = 13
+armor_melee = 2
+armor_pierce = 1
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 920
+line = "oathsworn"
+upgrades_to = "oathsworn_4"
+tags = ["infantry"]
+bonuses = []
+special = []
+sight = 5
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "oathsworn_4"
+name = "Oathsworn IV"
+era = 4
+cost = { food = 195, gold = 135 }
+hp = 170
+attack = 16
+armor_melee = 3
+armor_pierce = 2
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 940
+line = "oathsworn"
+tags = ["infantry"]
+bonuses = []
+special = []
+sight = 5
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "sun_lancer"
+name = "Sun Lancer"
+era = 3
+from = "keep"
+cost = { food = 120, gold = 110 }
+train_s = 34
+hp = 120
+attack = 14
+armor_melee = 1
+armor_pierce = 2
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 1500
+line = "sun_lancer"
+upgrades_to = "sun_lancer_4"
+tags = ["cavalry", "mounted"]
+bonuses = []
+special = ["charge"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "sun_lancer_4"
+name = "Sun Lancer IV"
+era = 4
+cost = { food = 180, gold = 165 }
+hp = 145
+attack = 16
+armor_melee = 2
+armor_pierce = 2
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 1540
+line = "sun_lancer"
+tags = ["cavalry", "mounted"]
+bonuses = []
+special = ["charge"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "briar_stalker"
+name = "Briar Stalker"
+era = 3
+from = "keep"
+cost = { food = 80, timber = 80 }
+train_s = 30
+hp = 80
+attack = 10
+armor_melee = 0
+armor_pierce = 0
+range = 6
+min_range = 0
+reload_ms = 2600
+speed = 1000
+line = "briar_stalker"
+upgrades_to = "briar_stalker_4"
+tags = ["archer"]
+bonuses = []
+special = ["stealth_forest"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "briar_stalker_4"
+name = "Briar Stalker IV"
+era = 4
+cost = { food = 120, timber = 120 }
+hp = 95
+attack = 13
+armor_melee = 0
+armor_pierce = 0
+range = 7
+min_range = 0
+reload_ms = 2400
+speed = 1040
+line = "briar_stalker"
+tags = ["archer"]
+bonuses = []
+special = ["stealth_forest"]
+sight = 6
+accuracy = 1000
+carry = 10
+
+[[unit]]
+id = "ember_cannoneer"
+name = "Ember Cannoneer"
+era = 3
+from = "keep"
+cost = { timber = 90, gold = 120 }
+train_s = 38
+hp = 90
+attack = 16
+armor_melee = 0
+armor_pierce = 0
+range = 7
+min_range = 0
+reload_ms = 3400
+speed = 900
+line = "ember_cannoneer"
+upgrades_to = "ember_cannoneer_4"
+tags = ["siege"]
+bonuses = []
+special = ["splash"]
+sight = 6
+accuracy = 850
+carry = 10
+
+[[unit]]
+id = "ember_cannoneer_4"
+name = "Ember Cannoneer IV"
+era = 4
+cost = { timber = 135, gold = 180 }
+hp = 108
+attack = 19
+armor_melee = 0
+armor_pierce = 0
+range = 8
+min_range = 0
+reload_ms = 3200
+speed = 920
+line = "ember_cannoneer"
+tags = ["siege"]
+bonuses = []
+special = ["splash"]
+sight = 6
+accuracy = 850
+carry = 10

@@ -9,8 +9,8 @@ fn load() -> GameData {
     load_default().expect("default data must load")
 }
 
-fn fail(units: &str, buildings: &str, resources: &str, techs: &str) -> LoadError {
-    load_from_str(units, buildings, resources, techs).expect_err("expected a load error")
+fn fail(units: &str, buildings: &str, resources: &str, techs: &str, factions: &str) -> LoadError {
+    load_from_str(units, buildings, resources, techs, factions).expect_err("expected a load error")
 }
 
 fn changed(text: &str, from: &str, to: &str) -> String {
@@ -20,7 +20,7 @@ fn changed(text: &str, from: &str, to: &str) -> String {
 }
 
 fn tech_error(from: &str, to: &str) -> LoadError {
-    fail(UNITS, BUILDINGS, RESOURCES, &changed(TECHS, from, to))
+    fail(UNITS, BUILDINGS, RESOURCES, &changed(TECHS, from, to), "")
 }
 
 #[test]
@@ -39,23 +39,23 @@ fn game_data_postcard_round_trip() {
 
 #[test]
 fn syntax_errors_include_file_and_line() {
-    let error = fail("[[unit]\n", BUILDINGS, RESOURCES, TECHS);
+    let error = fail("[[unit]\n", BUILDINGS, RESOURCES, TECHS, "");
     assert_eq!(error.file, "units.toml");
     assert!(error.to_string().contains("line"), "{error}");
-    let error = fail(UNITS, "[[building]\n", RESOURCES, TECHS);
+    let error = fail(UNITS, "[[building]\n", RESOURCES, TECHS, "");
     assert_eq!(error.file, "buildings.toml");
     assert!(error.to_string().contains("line"), "{error}");
-    let error = fail(UNITS, BUILDINGS, "[[node]\n", TECHS);
+    let error = fail(UNITS, BUILDINGS, "[[node]\n", TECHS, "");
     assert_eq!(error.file, "resources.toml");
     assert!(error.to_string().contains("line"), "{error}");
-    let error = fail(UNITS, BUILDINGS, RESOURCES, "[[tech]\n");
+    let error = fail(UNITS, BUILDINGS, RESOURCES, "[[tech]\n", "");
     assert_eq!(error.file, "techs.toml");
     assert!(error.to_string().contains("line"), "{error}");
 }
 
 #[test]
 fn unknown_fields_are_rejected_at_every_level() {
-    let error = fail("[extra]\n", BUILDINGS, RESOURCES, TECHS);
+    let error = fail("[extra]\n", BUILDINGS, RESOURCES, TECHS, "");
     assert_eq!(error.file, "units.toml");
     assert!(error.to_string().contains("extra"), "{error}");
     let bad = changed(
@@ -64,7 +64,7 @@ fn unknown_fields_are_rejected_at_every_level() {
         "cost = { food = 50, wood = 1 }",
     );
     assert!(
-        fail(&bad, BUILDINGS, RESOURCES, TECHS)
+        fail(&bad, BUILDINGS, RESOURCES, TECHS, "")
             .to_string()
             .contains("wood")
     );
@@ -74,31 +74,31 @@ fn unknown_fields_are_rejected_at_every_level() {
         "bonuses = [{ against = \"mounted\", amount = 1, extra = 1 }]",
     );
     assert!(
-        fail(&bad, BUILDINGS, RESOURCES, TECHS)
+        fail(&bad, BUILDINGS, RESOURCES, TECHS, "")
             .to_string()
             .contains("extra")
     );
     let bad = changed(BUILDINGS, "name = \"Hall\"", "name = \"Hall\"\nextra = 1");
     assert!(
-        fail(UNITS, &bad, RESOURCES, TECHS)
+        fail(UNITS, &bad, RESOURCES, TECHS, "")
             .to_string()
             .contains("extra")
     );
-    let error = fail(UNITS, BUILDINGS, "[extra]\n", TECHS);
+    let error = fail(UNITS, BUILDINGS, "[extra]\n", TECHS, "");
     assert_eq!(error.file, "resources.toml");
     assert!(error.to_string().contains("extra"), "{error}");
     let bad = changed(RESOURCES, "speed = 0", "speed = 0\nextra = 1");
     assert!(
-        fail(UNITS, BUILDINGS, &bad, TECHS)
+        fail(UNITS, BUILDINGS, &bad, TECHS, "")
             .to_string()
             .contains("extra")
     );
-    let error = fail(UNITS, BUILDINGS, RESOURCES, "[extra]\n");
+    let error = fail(UNITS, BUILDINGS, RESOURCES, "[extra]\n", "");
     assert_eq!(error.file, "techs.toml");
     assert!(error.to_string().contains("extra"), "{error}");
     let bad = changed(TECHS, "research_s = 30", "research_s = 30\nextra = 1");
     assert!(
-        fail(UNITS, BUILDINGS, RESOURCES, &bad)
+        fail(UNITS, BUILDINGS, RESOURCES, &bad, "")
             .to_string()
             .contains("extra")
     );
@@ -108,7 +108,7 @@ fn unknown_fields_are_rejected_at_every_level() {
         "effects = [{ stat = \"carry\", op = \"add\", value = 5, tags = [\"settler\"], extra = 1 }]",
     );
     assert!(
-        fail(UNITS, BUILDINGS, RESOURCES, &bad)
+        fail(UNITS, BUILDINGS, RESOURCES, &bad, "")
             .to_string()
             .contains("extra")
     );
@@ -228,9 +228,9 @@ fn error_file_labels_cover_all_four_tables() {
         ),
     ];
     for (u, b, r, t, label) in cases {
-        assert_eq!(fail(u, b, r, t).file, label);
+        assert_eq!(fail(u, b, r, t, "").file, label);
     }
-    let error = fail(&units, &buildings, &resources, &techs);
+    let error = fail(&units, &buildings, &resources, &techs, "");
     assert_eq!(
         error.file,
         "units.toml, buildings.toml, resources.toml, techs.toml"
@@ -282,7 +282,7 @@ fn tech_messages_follow_other_tables() {
         "id = \"shoulder_packs\"\nname = \"Shoulder Packs\"\nera = 1",
         "id = \"shoulder_packs\"\nname = \"Shoulder Packs\"\nera = 0",
     );
-    let error = fail(&units, BUILDINGS, RESOURCES, &techs);
+    let error = fail(&units, BUILDINGS, RESOURCES, &techs, "");
     assert_eq!(error.file, "units.toml, techs.toml");
     assert_eq!(error.messages.len(), 2);
     assert!(error.messages[0].starts_with("unit \"gunner\""));

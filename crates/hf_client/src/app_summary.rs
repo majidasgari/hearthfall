@@ -81,6 +81,11 @@ impl App {
                 self.session.as_ref()?.world(),
                 self.support.converted,
             )),
+            Demo::Factions => Some(crate::app_faction::faction_summary(
+                self.session.as_ref()?.world(),
+                &self.faction.p0_faction,
+                &self.faction.p1_faction,
+            )),
             _ => None,
         }
     }
