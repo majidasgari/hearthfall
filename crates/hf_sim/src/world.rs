@@ -189,14 +189,17 @@ impl World {
         for (issuer, cmd) in cmds {
             apply::apply_command(self, *issuer, cmd, events);
         }
+        systems::garrison::run(self);
         systems::target::run(self);
         systems::movement::plan(self);
         systems::movement::run(self);
+        systems::siege::run(self);
         systems::gather::run(self, events);
         systems::herd::run(self, events);
         systems::construct::run(self, events);
         systems::production::run(self, events);
         systems::research::run(self, events);
+        systems::tower::run(self, events);
         systems::combat::run(self, events);
         systems::projectile::run(self, events);
         systems::death::run(self, events);
@@ -250,13 +253,23 @@ impl World {
         }
     }
 
-    /// Builds the passability grid for `layer`.
+    /// Builds the passability grid for `layer` for a neutral observer.
+    ///
+    /// Every gate is closed for a neutral observer, so this is the placement
+    /// grid; pathfinding uses [`World::pass_grid_for`] with the moving unit's owner.
+    pub fn pass_grid(&self, layer: MoveLayer) -> PassGrid {
+        self.pass_grid_for(PlayerId::NATURE, layer)
+    }
+
+    /// Builds the passability grid for `layer` as seen by `player`.
     ///
     /// Starts from the terrain grid, then blocks the tile of every resource
     /// entity whose node blocks movement (on all layers) and every tile of a
     /// building footprint on Land and Amphibious only, never Water. Fields are
-    /// walkable food (SPEC 5.3) and never block their footprint.
-    pub fn pass_grid(&self, layer: MoveLayer) -> PassGrid {
+    /// walkable food (SPEC 5.3) and never block their footprint. A gate's
+    /// footprint is passable for its owner and for players allied to the owner
+    /// (`World::allied`) and blocked for everyone else; walls always block.
+    pub fn pass_grid_for(&self, player: PlayerId, layer: MoveLayer) -> PassGrid {
         let mut grid = PassGrid::from_map(&self.map, layer);
         let block_buildings = layer != MoveLayer::Water;
         for entity in self.entities.iter() {
@@ -275,6 +288,14 @@ impl World {
                 continue;
             };
             if def.key == "field" {
+                continue;
+            }
+            if crate::systems::gate::passable_for(
+                player,
+                entity.owner,
+                def,
+                self.allied(player, entity.owner),
+            ) {
                 continue;
             }
             let Some(origin) = building_origin(def, entity.pos) else {

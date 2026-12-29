@@ -2,7 +2,9 @@
 
 use hf_core::{EntityId, PlayerId, Pos, TILE_POS, Tile, clamp_i32};
 use hf_sim::Command;
-use macroquad::prelude::{KeyCode, MouseButton, is_key_pressed, is_mouse_button_pressed};
+use macroquad::prelude::{
+    KeyCode, MouseButton, is_key_pressed, is_mouse_button_pressed, is_mouse_button_released,
+};
 
 use crate::app::{App, Demo};
 use crate::iso::iso_to_pos;
@@ -98,17 +100,30 @@ impl App {
             return;
         }
         if is_mouse_button_pressed(MouseButton::Left) {
+            self.placement.press(tile);
+        }
+        if is_mouse_button_released(MouseButton::Left) {
             let units = self.selection.units.clone();
-            if in_bounds
+            let tiles = self
+                .session
+                .as_ref()
+                .and_then(|session| self.placement.release(tile, &session.world().data));
+            if let Some(tiles) = tiles
                 && !units.is_empty()
                 && let Some(session) = self.session.as_mut()
             {
-                session.submit(vec![Command::Build {
-                    units,
-                    def,
-                    tile,
-                    queue: false,
-                }]);
+                // Wall drags produce one Build per tile; gates and other
+                // buildings produce a single Build at the clicked tile.
+                let commands: Vec<Command> = tiles
+                    .into_iter()
+                    .map(|tile| Command::Build {
+                        units: units.clone(),
+                        def,
+                        tile,
+                        queue: false,
+                    })
+                    .collect();
+                session.submit(commands);
             }
             self.placement.cancel();
         }

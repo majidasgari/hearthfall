@@ -4,7 +4,7 @@
 //! layer plus a single FIFO list of pending requests. Requests of the other layers are left
 //! untouched for the call with their own grid.
 
-use hf_core::{EntityId, Tile};
+use hf_core::{EntityId, PlayerId, Tile};
 use serde::{Deserialize, Serialize};
 
 use super::astar::{AstarSearch, AstarStatus};
@@ -20,6 +20,8 @@ pub struct PathRequest {
     pub start: Tile,
     pub goal: Tile,
     pub layer: MoveLayer,
+    /// Owner of the moving entity; gates are passable only for their owner and allies.
+    pub player: PlayerId,
 }
 
 /// Order-preserving path request queue with incremental searches.
@@ -79,6 +81,19 @@ impl PathQueue {
         layers
     }
 
+    /// Distinct `(player, layer)` pairs among pending plus active requests, sorted.
+    pub fn keys(&self) -> Vec<(PlayerId, MoveLayer)> {
+        let mut keys: Vec<(PlayerId, MoveLayer)> = self
+            .pending
+            .iter()
+            .map(|r| (r.player, r.layer))
+            .chain(self.active.iter().map(|(r, _)| (r.player, r.layer)))
+            .collect();
+        keys.sort_by_key(|(player, layer)| (player.index(), layer.as_u8()));
+        keys.dedup();
+        keys
+    }
+
     /// Spends `budget_nodes` expansions on requests for `grid.layer`, appending results.
     ///
     /// The active search for the layer is continued first, then pending requests of the same
@@ -91,9 +106,28 @@ impl PathQueue {
         budget_nodes: u32,
         out: &mut Vec<(EntityId, Vec<Tile>, bool)>,
     ) {
+        self.process_for(PlayerId(0), grid, budget_nodes, out);
+    }
+
+    /// Spends `budget_nodes` expansions on requests of `player` for `grid.layer`.
+    ///
+    /// The active search for the `(player, layer)` pair is continued first, then
+    /// pending requests of that pair start in FIFO order. Other players and layers
+    /// stay untouched for their own grids.
+    pub fn process_for(
+        &mut self,
+        player: PlayerId,
+        grid: &PassGrid,
+        budget_nodes: u32,
+        out: &mut Vec<(EntityId, Vec<Tile>, bool)>,
+    ) {
         let mut remaining = budget_nodes;
         while remaining > 0 {
-            if let Some(pos) = self.active.iter().position(|(r, _)| r.layer == grid.layer) {
+            if let Some(pos) = self
+                .active
+                .iter()
+                .position(|(r, _)| r.layer == grid.layer && r.player == player)
+            {
                 let (status, used) = {
                     let (_, search) = &mut self.active[pos];
                     let before = search.expansions();
@@ -108,7 +142,11 @@ impl PathQueue {
                 }
                 continue;
             }
-            let Some(pos) = self.pending.iter().position(|r| r.layer == grid.layer) else {
+            let Some(pos) = self
+                .pending
+                .iter()
+                .position(|r| r.layer == grid.layer && r.player == player)
+            else {
                 break;
             };
             let req = self.pending.remove(pos);

@@ -33,6 +33,24 @@ fn base_stat(def: &UnitDef, stat: Stat) -> i32 {
     }
 }
 
+fn base_building_stat(def: &BuildingDef, stat: Stat) -> i32 {
+    match stat {
+        Stat::Attack => def.attack,
+        Stat::ArmorMelee | Stat::ArmorPierce | Stat::Carry | Stat::ArrowRangeTiles => 0,
+        Stat::RangeTiles => i32::from(def.range),
+        Stat::ReloadPermille => clamp_i32(i64::from(def.reload_ticks) * i64::from(TICK_MS)),
+        Stat::SpeedPermille => 0,
+        Stat::Hp => def.hp,
+        Stat::SightTiles => i32::from(def.sight),
+        Stat::GatherPermille
+        | Stat::BuildPermille
+        | Stat::BuildingHpPermille
+        | Stat::ConversionPermille
+        | Stat::FaithRechargePermille
+        | Stat::TrainPermille => 1000,
+    }
+}
+
 /// `Add` saturates; `MulPermille` scales in `i64` and clamps back to `i32`.
 fn apply_effect(cur: i32, effect: &Effect) -> i32 {
     match &effect.op {
@@ -133,6 +151,32 @@ impl World {
             def.hp,
             |effect| tagged(effect, |tag| tag == "building"),
         )
+    }
+
+    /// Effective value of `stat` for a building of `def` owned by `owner`.
+    ///
+    /// Building-tagged technology effects are applied in research order, exactly
+    /// like [`World::unit_stat`]. `Stat::RangeTiles` additionally adds the
+    /// `ArrowRangeTiles` effects tagged `building` (the loaded `arrow_slits`
+    /// effect), so tower range checks see "+1 range towers" through the data.
+    pub fn building_stat(&self, owner: PlayerId, def: &BuildingDef, stat: Stat) -> i32 {
+        let base = base_building_stat(def, stat);
+        let Some(player) = self.player(owner) else {
+            return base;
+        };
+        let building_tags = |effect: &Effect| tagged(effect, |tag| tag == "building");
+        let value = apply_effects(&self.data, player, stat, base, building_tags);
+        if stat == Stat::RangeTiles {
+            apply_effects(
+                &self.data,
+                player,
+                Stat::ArrowRangeTiles,
+                value,
+                building_tags,
+            )
+        } else {
+            value
+        }
     }
 
     /// True when `owner` may start researching `tech` right now.

@@ -175,6 +175,10 @@ fn run_tusker(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
         .filter(|entity| {
             entity.unit.is_some()
                 && world.data.unit(entity.def).is_some()
+                && entity
+                    .unit
+                    .as_ref()
+                    .is_some_and(|unit| unit.garrisoned.is_none())
                 && !gathers(entity, id)
                 && pos.chebyshev_tiles(entity.pos) <= contact::CONTACT_TILES
         })
@@ -252,6 +256,13 @@ where
     let mut best: Option<(i64, UnitSnapshot)> = None;
     for entity in world.entities.iter() {
         if entity.unit.is_none() || world.data.unit(entity.def).is_none() {
+            continue;
+        }
+        if entity
+            .unit
+            .as_ref()
+            .is_some_and(|unit| unit.garrisoned.is_some())
+        {
             continue;
         }
         if !accept(entity) || from.chebyshev_tiles(entity.pos) > max_tiles {

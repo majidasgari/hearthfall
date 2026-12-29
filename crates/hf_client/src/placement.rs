@@ -6,6 +6,7 @@ use hf_sim::World;
 use macroquad::prelude::{Color, Vec2, draw_line, draw_triangle};
 
 use crate::camera::Camera;
+use crate::drag_build;
 use crate::iso::{diamond_points, tile_center_iso};
 
 /// Outline colour of a valid footprint.
@@ -25,6 +26,7 @@ pub struct Placement {
     pub def: Option<DefId>,
     pub tile: Tile,
     pub valid: bool,
+    drag_start: Option<Tile>,
 }
 
 impl Placement {
@@ -34,6 +36,7 @@ impl Placement {
             def: Some(def),
             tile: Tile::default(),
             valid: false,
+            drag_start: None,
         }
     }
 
@@ -47,6 +50,58 @@ impl Placement {
     pub fn cancel(&mut self) {
         self.def = None;
         self.valid = false;
+        self.drag_start = None;
+    }
+
+    /// True while a left-button wall drag is in progress.
+    pub fn drag_active(&self) -> bool {
+        self.def.is_some() && self.drag_start.is_some()
+    }
+
+    /// Left-button press on `tile`: records the drag start for wall placement.
+    pub fn press(&mut self, tile: Tile) {
+        if self.def.is_some() {
+            self.drag_start = Some(tile);
+        }
+    }
+
+    /// Left-button release on `tile`: finishes the drag. Returns the tiles to build
+    /// (a wall line when the active def is a wall, otherwise just `tile` for a
+    /// single-click gate/building), or None when the active def is not a
+    /// building or no press was recorded. Clears the drag state.
+    pub fn release(&mut self, tile: Tile, data: &GameData) -> Option<Vec<Tile>> {
+        let start = self.drag_start.take()?;
+        let def = self.def.and_then(|id| data.building(id))?;
+        if drag_build::is_wall(def) {
+            Some(drag_build::wall_line(start, tile))
+        } else {
+            Some(drag_build::click_tiles(def, tile))
+        }
+    }
+
+    /// Tiles to highlight while dragging a wall (None when not dragging or not a wall).
+    pub fn preview_line(&self, data: &GameData) -> Option<Vec<Tile>> {
+        let start = self.drag_start?;
+        let def = self.def.and_then(|id| data.building(id))?;
+        if drag_build::is_wall(def) {
+            Some(drag_build::wall_line(start, self.tile))
+        } else {
+            None
+        }
+    }
+
+    /// True when the active def is a wall (reads `data`).
+    pub fn is_wall(&self, data: &GameData) -> bool {
+        self.def
+            .and_then(|id| data.building(id))
+            .is_some_and(drag_build::is_wall)
+    }
+
+    /// True when the active def is a gate (reads `data`).
+    pub fn is_gate(&self, data: &GameData) -> bool {
+        self.def
+            .and_then(|id| data.building(id))
+            .is_some_and(drag_build::is_gate)
     }
 }
 
@@ -167,5 +222,98 @@ mod tests {
         placement.update(&world, Tile { x: 5, y: 5 });
         assert_eq!(placement.tile, Tile { x: 5, y: 5 });
         assert!(!placement.valid);
+    }
+
+    #[test]
+    fn wall_drag_release_returns_the_dragged_line() {
+        let world = World::new(7);
+        let wall = world.data.building_key("palisade").expect("palisade def");
+        let mut placement = Placement::start(wall);
+        assert!(!placement.drag_active());
+        assert!(placement.is_wall(&world.data));
+        assert!(!placement.is_gate(&world.data));
+
+        placement.press(Tile { x: 2, y: 3 });
+        assert!(placement.drag_active());
+        placement.update(&world, Tile { x: 5, y: 3 });
+        assert_eq!(
+            placement.preview_line(&world.data),
+            Some(vec![
+                Tile { x: 2, y: 3 },
+                Tile { x: 3, y: 3 },
+                Tile { x: 4, y: 3 },
+                Tile { x: 5, y: 3 },
+            ])
+        );
+
+        let tiles = placement
+            .release(Tile { x: 5, y: 3 }, &world.data)
+            .expect("wall release returns tiles");
+        assert_eq!(
+            tiles,
+            vec![
+                Tile { x: 2, y: 3 },
+                Tile { x: 3, y: 3 },
+                Tile { x: 4, y: 3 },
+                Tile { x: 5, y: 3 },
+            ]
+        );
+        assert!(!placement.drag_active());
+        assert_eq!(placement.preview_line(&world.data), None);
+    }
+
+    #[test]
+    fn gate_click_releases_a_single_tile() {
+        let world = World::new(7);
+        let gate = world
+            .data
+            .building_key("timber_gate")
+            .expect("timber_gate def");
+        let mut placement = Placement::start(gate);
+        assert!(placement.is_gate(&world.data));
+        assert!(!placement.is_wall(&world.data));
+        let tile = Tile { x: 10, y: 10 };
+        placement.press(tile);
+        assert_eq!(placement.preview_line(&world.data), None);
+        assert_eq!(placement.release(tile, &world.data), Some(vec![tile]));
+        assert!(!placement.drag_active());
+    }
+
+    #[test]
+    fn release_without_press_returns_none() {
+        let world = World::new(7);
+        let gate = world
+            .data
+            .building_key("timber_gate")
+            .expect("timber_gate def");
+        let mut placement = Placement::start(gate);
+        assert_eq!(placement.release(Tile { x: 4, y: 4 }, &world.data), None);
+        assert!(!placement.drag_active());
+    }
+
+    #[test]
+    fn cancel_clears_an_active_wall_drag() {
+        let world = World::new(7);
+        let wall = world.data.building_key("palisade").expect("palisade def");
+        let mut placement = Placement::start(wall);
+        placement.press(Tile { x: 2, y: 3 });
+        placement.update(&world, Tile { x: 5, y: 3 });
+        assert!(placement.drag_active());
+        assert!(placement.preview_line(&world.data).is_some());
+
+        placement.cancel();
+        assert!(!placement.drag_active());
+        assert_eq!(placement.preview_line(&world.data), None);
+        assert_eq!(placement.release(Tile { x: 5, y: 3 }, &world.data), None);
+    }
+
+    #[test]
+    fn release_for_a_non_building_def_returns_none() {
+        let world = World::new(7);
+        let settler = world.data.unit_key("settler").expect("settler def");
+        let mut placement = Placement::start(settler);
+        placement.press(Tile { x: 1, y: 1 });
+        assert_eq!(placement.release(Tile { x: 2, y: 1 }, &world.data), None);
+        assert!(!placement.drag_active());
     }
 }

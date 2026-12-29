@@ -3,7 +3,7 @@
 use hf_core::{EntityId, Pos, Tile, facing_from_delta, isqrt};
 
 use crate::entity::{Order, Route, UnitState};
-use crate::path::flowfield::{FlowField, compute};
+use crate::path::flowfield::{FlowField, compute_for};
 use crate::path::{DIRS, MoveLayer};
 use crate::world::World;
 
@@ -13,12 +13,15 @@ use crate::world::World;
 /// recomputed for this tick without touching the cache, so the unit still follows
 /// its field instead of falling back to a straight line through a cliff.
 pub(super) fn active_flows(world: &World) -> Vec<(Tile, u8, FlowField)> {
-    let mut flows = Vec::new();
+    let mut flows: Vec<(Tile, u8, FlowField)> = Vec::new();
     for entity in world.entities.iter() {
         let Some(unit) = entity.unit.as_ref() else {
             continue;
         };
         if !unit.moving {
+            continue;
+        }
+        if unit.garrisoned.is_some() || unit.deploy_ticks > 0 {
             continue;
         }
         let Route::Flow(goal) = unit.route else {
@@ -28,22 +31,23 @@ pub(super) fn active_flows(world: &World) -> Vec<(Tile, u8, FlowField)> {
             continue;
         };
         let key = layer.as_u8();
-        if flows
-            .iter()
-            .any(|(cached_goal, cached_key, _)| *cached_goal == goal && *cached_key == key)
-        {
+        let owner = entity.owner;
+        if flows.iter().any(|(cached_goal, cached_key, field)| {
+            *cached_goal == goal && *cached_key == key && field.player == owner
+        }) {
             continue;
         }
         let field = match world
             .flows
             .iter()
             .rev()
-            .find(|(cached_goal, cached_key, _)| *cached_goal == goal && *cached_key == key)
-        {
+            .find(|(cached_goal, cached_key, field)| {
+                *cached_goal == goal && *cached_key == key && field.player == owner
+            }) {
             Some((_, _, field)) => field.clone(),
             None => {
-                let grid = world.pass_grid(layer);
-                compute(&grid, goal)
+                let grid = world.pass_grid_for(owner, layer);
+                compute_for(&grid, goal, owner)
             }
         };
         flows.push((goal, key, field));
@@ -69,9 +73,13 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
     if !unit.moving {
         return;
     }
+    if unit.garrisoned.is_some() || unit.deploy_ticks > 0 {
+        return;
+    }
     let Some(layer) = super::walker_layer(world, entity) else {
         return;
     };
+    let owner = entity.owner;
     let mut remaining = i64::from((world.speed_of(id) / 20).max(1));
     let mut pos = entity.pos;
     let dest = unit.dest;
@@ -98,7 +106,7 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
                 if pos.tile() == goal {
                     (dest, true)
                 } else {
-                    let Some(target) = flow_direction(flows, goal, layer, pos.tile())
+                    let Some(target) = flow_direction(flows, goal, layer, owner, pos.tile())
                         .and_then(|dir| flow_target(pos.tile(), dir))
                     else {
                         // No direction: goal blocked or unreachable from this tile.
@@ -190,13 +198,16 @@ fn flow_direction(
     flows: &[(Tile, u8, FlowField)],
     goal: Tile,
     layer: MoveLayer,
+    owner: hf_core::PlayerId,
     tile: Tile,
 ) -> Option<u8> {
     let key = layer.as_u8();
     let (_, _, field) = flows
         .iter()
         .rev()
-        .find(|(cached_goal, cached_key, _)| *cached_goal == goal && *cached_key == key)?;
+        .find(|(cached_goal, cached_key, field)| {
+            *cached_goal == goal && *cached_key == key && field.player == owner
+        })?;
     field.dir_at(tile)
 }
 

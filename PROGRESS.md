@@ -1,5 +1,5 @@
 ## Current task
-11.1–11.6 (phase 12) — done; ready for review
+12.1–12.4 (phase 13) — review round 13 fixes done; ready for review
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -51,6 +51,11 @@
 - 11.4 — menu, skirmish setup and lobby screens with chat — hermes
 - 11.5 — checksums, desync dump, waiting/drop handling and client net glue with flags — hermes
 - 11.6 — LAN discovery wired into hosting and menu browsing — hermes
+- 12.1 — walls and gates: per-player pass grids, gates open to owner and allies, wall drag-build — hermes
+- 12.2 — towers and Keep: cooldown/targeting, projectiles, garrison arrows, Arrow Slits and Tower Bombards — hermes
+- 12.3 — garrison, Town Bell, in-building healing and death ejection — hermes
+- 12.4 — siege: Great Sling deployment, ram notes, Boulder/Bolt behaviour tests and `--demo siege` — hermes
+- 12.1–12.4 — phase 13 review fixes (round 13): explicit-splash Bullet damage and deploy countdown under mid-deploy movement orders — hermes
 
 ## Blocked
 
@@ -95,3 +100,5 @@ cargo run -q -p hf_client -- --net-host 47800
 cargo run -q -p hf_client -- --net-connect 127.0.0.1:47800
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client
 cargo test -p hf_client --test net_glue --test screens
+cargo test -p hf_sim --test gate --test garrison --test tower --test siege
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo siege --frames 600 --fixed-dt 50 --screenshot docs/screenshots/phase13.png

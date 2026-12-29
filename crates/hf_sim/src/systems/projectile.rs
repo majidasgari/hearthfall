@@ -114,11 +114,8 @@ pub fn fire(
     let Some(target_entity) = world.entities.get(target) else {
         return false;
     };
-    if attacker_entity.hp <= 0
-        || attacker_entity.unit.is_none()
-        || target_entity.hp <= 0
-        || !is_combatant(world, target_entity)
-    {
+    let attacker_ok = attacker_entity.hp > 0 && attacker_entity.unit.is_some();
+    if !attacker_ok || target_entity.hp <= 0 || !is_combatant(world, target_entity) {
         return false;
     }
 
@@ -283,12 +280,15 @@ fn resolve(world: &mut World, events: &mut Vec<SimEvent>, projectile: &Projectil
     let primary_damage = hit_damage(world, projectile, primary, ranged);
     apply_damage(world, events, primary, primary_damage);
 
+    let wide_bullet = projectile.kind == ProjectileKind::Bullet
+        && projectile.splash_radius > ProjectileKind::Bullet.splash_radius();
     match projectile.kind {
         ProjectileKind::Stone
         | ProjectileKind::Boulder
         | ProjectileKind::Fire
         | ProjectileKind::PowderBurst => splash(world, events, projectile, primary, ranged),
         ProjectileKind::Bolt => pierce(world, events, projectile, primary, ranged),
+        ProjectileKind::Bullet if wide_bullet => splash(world, events, projectile, primary, ranged),
         ProjectileKind::Arrow | ProjectileKind::Bullet => {}
     }
 }

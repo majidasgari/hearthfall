@@ -3,7 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use hf_core::Tile;
+use hf_core::{PlayerId, Tile};
 use serde::{Deserialize, Serialize};
 
 use super::astar::{COST_DIAGONAL, COST_STRAIGHT};
@@ -20,6 +20,8 @@ pub const NO_DIRECTION: u8 = 255;
 pub struct FlowField {
     pub goal: Tile,
     pub layer: MoveLayer,
+    /// Owner the field was computed for; gates are passable per owner.
+    pub player: PlayerId,
     /// `w * h` bytes: 0..=7 = DIRS index, 255 = no direction.
     pub dir: Vec<u8>,
     /// Grid dimensions. The closed contract lists only goal/layer/dir, but `dir_at` cannot
@@ -81,10 +83,16 @@ fn step_cost(dx: i32, dy: i32) -> u32 {
 /// DIRS index). Uses `grid.layer` for [`FlowField::layer`]. If the goal is not passable every
 /// direction is 255.
 pub fn compute(grid: &PassGrid, goal: Tile) -> FlowField {
+    compute_for(grid, goal, PlayerId(0))
+}
+
+/// Like [`compute`], stamping the field with the owner whose pass grid it used.
+pub fn compute_for(grid: &PassGrid, goal: Tile, player: PlayerId) -> FlowField {
     let count = usize::from(grid.w) * usize::from(grid.h);
     let mut field = FlowField {
         goal,
         layer: grid.layer,
+        player,
         dir: vec![NO_DIRECTION; count],
         w: grid.w,
         h: grid.h,

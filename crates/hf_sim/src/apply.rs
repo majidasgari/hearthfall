@@ -50,8 +50,69 @@ pub fn apply_command(
         }
         Command::Stop { units } => order_units(world, issuer, units, None),
         Command::SetStance { units, stance } => set_stance(world, issuer, units, *stance),
+        Command::Garrison { units, target } => {
+            crate::systems::garrison::garrison_command(world, issuer, units, *target)
+        }
+        Command::Ungarrison { building } => {
+            crate::systems::garrison::ungarrison_command(world, issuer, *building)
+        }
+        Command::TownBell { hall, ring } => {
+            crate::systems::garrison::town_bell_command(world, issuer, *hall, *ring)
+        }
+        Command::Deploy { units, deployed } => deploy_command(world, issuer, units, *deployed),
         _ => false,
     }
+}
+
+/// `Deploy`: toggles deployment for the Great Sling (units whose def `special`
+/// contains `deploy`). Deploying takes [`crate::systems::siege::DEPLOY_TICKS`]
+/// ticks during which the unit may neither move nor fire; undeploying is
+/// immediate. Unknown, stale, other-owner and non-deployable units are ignored.
+fn deploy_command(world: &mut World, issuer: PlayerId, units: &[EntityId], deployed: bool) -> bool {
+    let mut changed = false;
+    for &id in units {
+        let Some(entity) = world.entities.get_mut(id) else {
+            continue;
+        };
+        if entity.owner != issuer {
+            continue;
+        }
+        let Some(def) = world.data.unit(entity.def) else {
+            continue;
+        };
+        if !crate::systems::siege::deployable(def) {
+            continue;
+        }
+        let pos = entity.pos;
+        let Some(unit) = entity.unit.as_mut() else {
+            continue;
+        };
+        if deployed {
+            if unit.deployed {
+                continue;
+            }
+            unit.deployed = true;
+            unit.deploy_ticks = crate::systems::siege::DEPLOY_TICKS;
+            unit.moving = false;
+            unit.dest = pos;
+            unit.route = Route::None;
+            unit.path.clear();
+            unit.gather = None;
+            unit.wait_ticks = 0;
+            unit.repaths = 0;
+            // An explicit Attack order survives deploying so the sling fires
+            // as soon as it is ready; a Move order is cancelled by standing still.
+            if matches!(unit.order, Order::Move { .. }) {
+                unit.order = Order::Idle;
+            }
+            changed = true;
+        } else if unit.deployed || unit.deploy_ticks != 0 {
+            unit.deployed = false;
+            unit.deploy_ticks = 0;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// Sets the combat stance of every owned live unit in `units`.

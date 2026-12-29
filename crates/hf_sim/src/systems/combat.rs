@@ -22,7 +22,13 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
     let ids: Vec<EntityId> = world
         .entities
         .iter()
-        .filter(|entity| world.data.unit(entity.def).is_some())
+        .filter(|entity| {
+            world.data.unit(entity.def).is_some()
+                && entity
+                    .unit
+                    .as_ref()
+                    .is_some_and(|unit| unit.garrisoned.is_none())
+        })
         .map(|entity| entity.id)
         .collect();
     for &id in &ids {
@@ -120,6 +126,8 @@ fn process_unit(
     let stored_target = unit.target;
     let unit_stance = unit.stance;
     let attack_cd = unit.attack_cd;
+    let deployed = unit.deployed;
+    let deploy_ticks = unit.deploy_ticks;
     let Some(def) = world.data.unit(entity.def) else {
         return;
     };
@@ -127,6 +135,7 @@ fn process_unit(
     let min_range = def.min_range;
     let splash = has_special(def, "splash");
     let self_destruct = has_special(def, "self_destruct");
+    let deployable = has_special(def, "deploy");
     let base_attack = world.unit_stat(owner, def, Stat::Attack);
     let reload = reload_ticks(world, owner, def);
 
@@ -151,6 +160,12 @@ fn process_unit(
     let reach = base_reach + target_radius;
     let min_reach = i64::from(min_range) * 1000;
     let distance = pos.dist(target_pos);
+
+    // A deploying unit may neither move nor fire until its deployment finishes.
+    if deploy_ticks > 0 {
+        stop_moving(world, id, pos);
+        return;
+    }
 
     if distance > reach {
         let Some(unit) = world
@@ -184,6 +199,10 @@ fn process_unit(
     // In reach: stand still, fire when the cooldown is ready.
     stop_moving(world, id, pos);
     if attack_cd != 0 {
+        return;
+    }
+    // A Great Sling must finish deploying before it may fire.
+    if deployable && !deployed {
         return;
     }
     // A splash attacker has range 0, so `range > 0` is exactly the ranged case.

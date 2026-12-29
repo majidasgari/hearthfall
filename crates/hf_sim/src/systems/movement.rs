@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use hf_core::{EntityId, Pos, Tile};
+use hf_core::{EntityId, PlayerId, Pos, Tile};
 
 use crate::entity::{Entity, Order, Route};
-use crate::path::flowfield::{FLOW_MIN_GROUP, compute};
+use crate::path::flowfield::{FLOW_MIN_GROUP, compute_for};
 use crate::path::queue::{NODE_BUDGET_PER_TICK, PathRequest};
 use crate::path::{MoveLayer, layer_for};
 use crate::systems::separation;
@@ -22,6 +22,7 @@ struct Candidate {
     start: Tile,
     goal: Tile,
     layer: MoveLayer,
+    owner: PlayerId,
     /// The unit already has `Route::Pending(goal)` but no queued request (stuck repath).
     repath: bool,
 }
@@ -37,6 +38,9 @@ pub fn plan(world: &mut World) {
         if !unit.moving {
             continue;
         }
+        if unit.garrisoned.is_some() || unit.deploy_ticks > 0 {
+            continue;
+        }
         let Some(layer) = walker_layer(world, entity) else {
             continue;
         };
@@ -47,6 +51,7 @@ pub fn plan(world: &mut World) {
                 start: entity.pos.tile(),
                 goal,
                 layer,
+                owner: entity.owner,
                 repath: false,
             }),
             // A stuck unit asked for a fresh request; pick it up when none is queued.
@@ -56,6 +61,7 @@ pub fn plan(world: &mut World) {
                     start: entity.pos.tile(),
                     goal,
                     layer,
+                    owner: entity.owner,
                     repath: true,
                 });
             }
@@ -63,9 +69,11 @@ pub fn plan(world: &mut World) {
         }
     }
 
-    let mut counts: BTreeMap<(Tile, MoveLayer), usize> = BTreeMap::new();
+    let mut counts: BTreeMap<(Tile, MoveLayer, PlayerId), usize> = BTreeMap::new();
     for candidate in candidates.iter().filter(|candidate| !candidate.repath) {
-        *counts.entry((candidate.goal, candidate.layer)).or_insert(0) += 1;
+        *counts
+            .entry((candidate.goal, candidate.layer, candidate.owner))
+            .or_insert(0) += 1;
     }
 
     for candidate in &candidates {
@@ -73,7 +81,7 @@ pub fn plan(world: &mut World) {
             0
         } else {
             counts
-                .get(&(candidate.goal, candidate.layer))
+                .get(&(candidate.goal, candidate.layer, candidate.owner))
                 .copied()
                 .unwrap_or(0)
         };
@@ -99,6 +107,7 @@ pub fn plan(world: &mut World) {
                 start: candidate.start,
                 goal: candidate.goal,
                 layer: candidate.layer,
+                player: candidate.owner,
             });
         }
     }
@@ -109,18 +118,20 @@ pub fn plan(world: &mut World) {
 
     // The queue processes one layer per call, so build one grid per layer that has
     // queued requests and split the per-tick node budget between them.
-    let layers = world.path_queue.layers();
-    if layers.is_empty() {
+    let keys = world.path_queue.keys();
+    if keys.is_empty() {
         return;
     }
     let mut results = Vec::new();
-    let count = layers.len() as u32;
+    let count = keys.len() as u32;
     let base = NODE_BUDGET_PER_TICK / count;
     let extra = NODE_BUDGET_PER_TICK % count;
-    for (index, layer) in layers.iter().enumerate() {
+    for (index, &(player, layer)) in keys.iter().enumerate() {
         let budget = base + u32::from((index as u32) < extra);
-        let grid = world.pass_grid(*layer);
-        world.path_queue.process(&grid, budget, &mut results);
+        let grid = world.pass_grid_for(player, layer);
+        world
+            .path_queue
+            .process_for(player, &grid, budget, &mut results);
     }
     for (entity, path, complete) in results {
         apply_path(world, entity, &path, complete);
@@ -133,7 +144,7 @@ pub fn plan(world: &mut World) {
 /// groups at least one field is missing after each plan; `movement::step` also
 /// looks missing fields up for the current tick without degrading to a straight line.
 fn ensure_flow_routes(world: &mut World) {
-    let mut keys: Vec<(Tile, MoveLayer)> = Vec::new();
+    let mut keys: Vec<(Tile, MoveLayer, PlayerId)> = Vec::new();
     for entity in world.entities.iter() {
         let Some(unit) = entity.unit.as_ref() else {
             continue;
@@ -144,19 +155,19 @@ fn ensure_flow_routes(world: &mut World) {
         let Some(layer) = walker_layer(world, entity) else {
             continue;
         };
-        let key = (goal, layer);
+        let key = (goal, layer, entity.owner);
         if !keys.contains(&key) {
             keys.push(key);
         }
     }
     // Recompute only the missing keys, after inspecting all present ones, so one
     // evicted field does not cascade through the whole list in a single plan.
-    let missing: Vec<(Tile, MoveLayer)> = keys
+    let missing: Vec<(Tile, MoveLayer, PlayerId)> = keys
         .into_iter()
-        .filter(|&(goal, layer)| !flow_cached(world, goal, layer))
+        .filter(|&(goal, layer, owner)| !flow_cached(world, goal, layer, owner))
         .collect();
-    for (goal, layer) in missing {
-        ensure_flow(world, goal, layer);
+    for (goal, layer, owner) in missing {
+        ensure_flow(world, goal, layer, owner);
     }
 }
 
@@ -182,12 +193,12 @@ pub(super) fn walker_layer(world: &World, entity: &Entity) -> Option<MoveLayer> 
 }
 
 /// Adds the flow field for `(goal, layer)` to the cache, computing it when missing.
-fn ensure_flow(world: &mut World, goal: Tile, layer: MoveLayer) {
-    if flow_cached(world, goal, layer) {
+fn ensure_flow(world: &mut World, goal: Tile, layer: MoveLayer, owner: PlayerId) {
+    if flow_cached(world, goal, layer, owner) {
         return;
     }
-    let grid = world.pass_grid(layer);
-    let field = compute(&grid, goal);
+    let grid = world.pass_grid_for(owner, layer);
+    let field = compute_for(&grid, goal, owner);
     if world.flows.len() >= FLOW_CACHE_MAX {
         world.flows.remove(0);
     }
@@ -195,12 +206,11 @@ fn ensure_flow(world: &mut World, goal: Tile, layer: MoveLayer) {
 }
 
 /// True when the cache already contains the field for `(goal, layer)`.
-fn flow_cached(world: &World, goal: Tile, layer: MoveLayer) -> bool {
+fn flow_cached(world: &World, goal: Tile, layer: MoveLayer, owner: PlayerId) -> bool {
     let key = layer.as_u8();
-    world
-        .flows
-        .iter()
-        .any(|(cached_goal, cached_key, _)| *cached_goal == goal && *cached_key == key)
+    world.flows.iter().any(|(cached_goal, cached_key, field)| {
+        *cached_goal == goal && *cached_key == key && field.player == owner
+    })
 }
 
 /// Turns a finished A* result into waypoint centres for the unit, if it is still waiting.
@@ -255,6 +265,10 @@ pub fn run(world: &mut World) {
         .filter(|entity| {
             entity.unit.as_ref().is_some_and(|unit| unit.moving)
                 && world.data.unit(entity.def).is_some()
+                && entity
+                    .unit
+                    .as_ref()
+                    .is_some_and(|unit| unit.garrisoned.is_none() && unit.deploy_ticks == 0)
         })
         .map(|entity| (entity.id, entity.pos))
         .collect();

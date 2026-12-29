@@ -72,6 +72,12 @@ pub struct BuildingState {
     pub research: Option<(DefId, u32)>,
     /// Rally point (`SetRally`) applied to newly trained units.
     pub rally: Option<Target>,
+    /// Units currently garrisoned in this building (task 12.3).
+    pub garrison: Vec<EntityId>,
+    /// Ticks until the next tower shot may fire (task 12.2).
+    pub attack_cd: u32,
+    /// Healing accumulator: every 10 ticks heals each garrisoned unit by 1 HP.
+    pub heal_acc: u8,
 }
 
 impl BuildingState {
@@ -83,6 +89,9 @@ impl BuildingState {
             queue: Vec::new(),
             research: None,
             rally: None,
+            garrison: Vec::new(),
+            attack_cd: 0,
+            heal_acc: 0,
         }
     }
 
@@ -150,6 +159,14 @@ pub struct UnitState {
     pub repaths: u8,
     /// The active gather cycle, when the unit is gathering.
     pub gather: Option<GatherState>,
+    /// The building this unit is garrisoned in, if any (task 12.3).
+    pub garrisoned: Option<EntityId>,
+    /// The order the unit had before it entered a garrison.
+    pub saved_order: Option<Order>,
+    /// True while a deployable siege unit is deployed (task 12.4).
+    pub deployed: bool,
+    /// Ticks left before a deploying unit may move or fire.
+    pub deploy_ticks: u32,
 }
 
 impl UnitState {
@@ -172,6 +189,10 @@ impl UnitState {
             wait_ticks: 0,
             repaths: 0,
             gather: None,
+            garrisoned: None,
+            saved_order: None,
+            deployed: false,
+            deploy_ticks: 0,
         }
     }
 }
@@ -244,6 +265,18 @@ mod tests {
                     res: Resource::Timber,
                     phase: GatherPhase::ToDropoff,
                 }),
+                garrisoned: Some(EntityId {
+                    index: 5,
+                    generation: 2,
+                }),
+                saved_order: Some(Order::Gather {
+                    target: EntityId {
+                        index: 9,
+                        generation: 1,
+                    },
+                }),
+                deployed: true,
+                deploy_ticks: 17,
             }),
             ..sample(8, None)
         };
@@ -307,6 +340,10 @@ mod tests {
                 wait_ticks: 0,
                 repaths: 0,
                 gather: None,
+                garrisoned: None,
+                saved_order: None,
+                deployed: false,
+                deploy_ticks: 0,
             }
         );
         assert_eq!(unit.route, Route::None);

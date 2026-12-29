@@ -71,6 +71,9 @@ impl App {
                     session.local_player(),
                 ))
             }
+            Demo::Siege => Some(crate::app_siege::siege_summary(
+                self.session.as_ref()?.world(),
+            )),
             _ => None,
         }
     }

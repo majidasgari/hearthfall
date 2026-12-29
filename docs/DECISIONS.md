@@ -411,3 +411,61 @@
   `browse_on`/`advertise_to` are public loopback test hooks; tests/lan.rs covers payload/dedupe on
   127.0.0.1. The menu's LAN list is populated only on Refresh LAN, and a hosting client advertises its
   actual port.
+- 2026-12-29 — tasks 12.1–12.4 — `Player` gains `pub team: u8` (default: the slot index) and
+  `World::allied(a, b)` is true for the same player or two active players with the same team; full
+  diplomacy still arrives in phase 15. `World::pass_grid(layer)` remains as the neutral (NATURE) grid
+  used by placement and the phase-06 tests and now equals `pass_grid_for(PlayerId::NATURE, layer)`
+  (all gates closed); pathing uses `pass_grid_for(owner, layer)`. `PathRequest` gained
+  `player: PlayerId`, `PathQueue` keyed its active search and `process` by `(player, layer)` with the
+  added `keys()`/`process_for(player, grid, budget, out)` (`process` stays as a player-0 wrapper for
+  the phase-05 unit tests), and `FlowField` gained `player: PlayerId`; the public
+  `World::flows: Vec<(Tile, u8, FlowField)>` tuple shape is unchanged, so the flow cache matches on
+  `field.player`. The per-tick node budget is split across `(player, layer)` keys, total still 4000.
+- 2026-12-29 — task 12.1 — the pinned `Command` enum has no gate-lock command, so gates are always open
+  to their owner and that owner's allies and blocked for everyone else; locking (and the corresponding
+  client control) is deferred. Wall placement drags along the axis with the larger tile delta, ties go
+  horizontal, endpoints inclusive; a gate or any non-wall building is a single click. The client submits
+  one `Command::Build` per wall tile with the same `units` list and lets the simulation validate each;
+  no client-side cost/placement pre-check is done for the other tiles of a drag.
+- 2026-12-29 — task 12.2 — `World::building_stat(owner, def, stat)` mirrors `unit_stat` for buildings
+  (building-tagged effects). `Stat::RangeTiles` for a building starts at `def.range`, applies
+  `RangeTiles` effects and then also adds building-tagged `ArrowRangeTiles` effects: the phase-09
+  `arrow_slits` data is encoded as `arrow_range_tiles +1`, so this is its M12 consumer. Towers fire
+  every `def.reload_ticks` (already ticks), use `building_stat(Attack|RangeTiles)`, check
+  `def.requires_tech` (the `tower_bombards` gate) at fire time, target the nearest hostile unit before
+  any hostile building (nearest, then `EntityId`) within `range * 1000`, skip garrisoned units and
+  resources, and fire a primary `Arrow` (watchtower/keep/any future attack building) or a `Bullet`
+  with `splash_radius = 500` for `bombard_tower`. Every garrisoned unit whose def tags contain
+  `archer`, or whose key is `settler`, adds one extra `Arrow` projectile at the same target with
+  attack 4 and its own def as `built_from_def`; the primary attack is not increased. `tower::run`
+  executes before `combat::run` and `projectile::run`, so a tower projectile advances 75/125 units in
+  the tick it is fired (the tower tests assert `from`, not the post-step `pos`). `BuildingState.attack_cd`
+  counts down only while positive and is reset to the reload on firing.
+- 2026-12-29 — task 12.3 — `BuildingState` gained `garrison: Vec<EntityId>`, `attack_cd: u32` and
+  `heal_acc: u8`; `UnitState` gained `garrisoned`, `saved_order`, `deployed` and `deploy_ticks`.
+  Garrison targets must be own, complete and `def.garrison > 0`; only own real units within 2 tiles of
+  the footprint enter, and units whose def `special` contains `carry_infantry` (the Ram) never do.
+  Entering saves the previous order, clears the active order/route/target, moves the unit to the
+  building position and preserves its `GatherState` only when the saved order was `Gather` (so
+  `TownBell` unringing resumes gathering). TownBell takes own civilian-tagged units with `Gather` or
+  `Idle` orders within 12 tiles of the hall footprint, up to capacity; unringing ungarrisons the hall
+  and restores the saved orders. Ejection places units in a deterministic 3-wide formation 300 units
+  apart around `spawn_point_for`, clamped on-map. Healing is 1 HP per 10 ticks (2 HP/s) for every live
+  listed occupant of a complete building, with stale entries pruned; `death::run` calls
+  `garrison::eject_before_death` before removing a dead building so occupants survive with no `Died`
+  event. Garrisoned units are skipped as actors by target, movement, combat, gather, herd, separation
+  and deploy movement/fire checks.
+- 2026-12-29 — task 12.4 — `Deploy` applies only to units whose `special` contains `deploy` (Great
+  Sling): deploying sets `deployed = true`, `deploy_ticks = 120` and stops movement; an explicit
+  `Attack` order/target survives so the sling fires once ready, while a `Move` order becomes `Idle`
+  (an `AttackMove` keeps its destination). Undeploying is immediate (`deployed = false`,
+  `deploy_ticks = 0`). A deployable unit fires only with `deployed && deploy_ticks == 0`, and no unit
+  with `deploy_ticks > 0` may move or fire. The Ram's `carry_infantry` (4 infantry) is deferred to M19
+  QoL: it cannot be garrisoned and simply fights with its data `+120 building` bonus. Boulder friendly
+  fire and Bolt piercing needed no new code (phase 10); Powder Raft self-destruct stays with naval
+  (phase 14). `--demo siege` is a 48x48 map with a full-height palisade wall at x=30 and a 1x4 timber
+  gate at (30,24): player 0 has a hall, 4 settlers, 2 rams, a boulder engine, a great sling and a
+  watchtower; player 1 has the wall, gate and 3 levy behind it. Turn 0 deploys the sling, turn 1
+  AttackMoves every player-0 unit to (36.5, 24.5). Its summary prints
+  `demo siege: p0 <living p0 units> p1 <living p1 units> buildings <living buildings of both players> deployed <units with deployed true>`.
+- 2026-12-29 — tasks 12.1–12.4 (phase 13 review fixes round 13) — `projectile::resolve` applies splash to a `Bullet` only when its `splash_radius` exceeds `ProjectileKind::Bullet.splash_radius()` (250), so the bombard tower's 500-radius Bullet splashes for half damage while gunner/bombard bullets stay single-target. `siege::run` forces any deployed unit with `deploy_ticks > 0` stationary (`moving = false`, `dest = pos`, `route = Route::None`, `path.clear()`) before decrementing, so a Move/Gather/AttackMove issued mid-deploy cannot freeze the countdown; the movement order is cancelled instead of resuming after deployment.

@@ -16,6 +16,7 @@ pub enum Demo {
     Tech,
     Battle,
     Fog,
+    Siege,
 }
 
 impl Demo {
@@ -31,6 +32,7 @@ impl Demo {
             "tech" => Self::Tech,
             "battle" => Self::Battle,
             "fog" => Self::Fog,
+            "siege" => Self::Siege,
             _ => Self::Terrain,
         }
     }
@@ -47,6 +49,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Tech => build_map(),
         Demo::Battle => crate::battle_map::battle_map(),
         Demo::Fog => crate::fog_demo::fog_map(),
+        Demo::Siege => crate::app_siege::siege_map(),
     }
 }
 

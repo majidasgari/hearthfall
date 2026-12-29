@@ -11,6 +11,9 @@ const STARTING_RESOURCES: [i64; 4] = [200_000, 200_000, 100_000, 200_000];
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
+    /// Team number; players on the same team are allied (task 12.1). Defaults to
+    /// the player's slot index so every player starts on their own team.
+    pub team: u8,
     pub active: bool,
     pub resources: [i64; 4],
     /// Current era; every player starts in Era I (Founding).
@@ -32,6 +35,7 @@ impl Player {
     pub fn new(id: PlayerId) -> Self {
         Self {
             id,
+            team: id.0,
             active: id.is_player(),
             resources: STARTING_RESOURCES,
             era: 1,

@@ -113,6 +113,10 @@ impl App {
                 (Some(setup.session), Vec::new(), Vec::new())
             }
             Demo::Fog => crate::app_fog::fog_setup_parts(),
+            Demo::Siege => {
+                let setup = crate::app_siege::siege_setup();
+                (Some(setup.session), Vec::new(), Vec::new())
+            }
             _ => (None, Vec::new(), Vec::new()),
         };
         let session = session.map(ClientSession::from);
@@ -305,6 +309,7 @@ impl App {
         self.script_build(turn, tick_in_turn);
         self.script_tech(turn, tick_in_turn);
         self.script_battle(turn, tick_in_turn);
+        self.script_siege(turn, tick_in_turn);
 
         let Some(session) = self.session.as_mut() else {
             return;

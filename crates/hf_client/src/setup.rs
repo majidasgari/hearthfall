@@ -89,6 +89,7 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
                 zoom: FOG_ZOOM,
             }
         }
+        Demo::Siege => crate::app_siege::siege_camera(),
         _ => {
             let mut camera = Camera::new(0.0, 0.0);
             camera.focus_tile(Tile {

@@ -14,6 +14,21 @@ impl World {
         a != b
     }
 
+    /// True when `a` and `b` are on the same team (task 12.1).
+    ///
+    /// A player is always allied with itself. Full diplomacy arrives in phase 15;
+    /// until then the `Player.team` field is the only alliance source, and it
+    /// defaults to each player's own slot index.
+    pub fn allied(&self, a: PlayerId, b: PlayerId) -> bool {
+        if a == b {
+            return true;
+        }
+        match (self.player(a), self.player(b)) {
+            (Some(pa), Some(pb)) => pa.active && pb.active && pa.team == pb.team,
+            _ => false,
+        }
+    }
+
     /// Final damage of `attacker`'s hit on `target` with base attack `base_attack`.
     ///
     /// `armor` is the target's melee or pierce armor (0 for buildings and resource

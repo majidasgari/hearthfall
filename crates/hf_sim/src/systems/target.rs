@@ -42,7 +42,13 @@ pub fn run(world: &mut World) {
     let ids: Vec<EntityId> = world
         .entities
         .iter()
-        .filter(|entity| world.data.unit(entity.def).is_some())
+        .filter(|entity| {
+            world.data.unit(entity.def).is_some()
+                && entity
+                    .unit
+                    .as_ref()
+                    .is_some_and(|unit| unit.garrisoned.is_none())
+        })
         .map(|entity| entity.id)
         .collect();
     for id in ids {
@@ -141,6 +147,9 @@ fn attack_move(world: &mut World, id: EntityId, to: Pos) {
 fn unit_info(world: &World, id: EntityId) -> Option<UnitInfo> {
     let entity = world.entities.get(id)?;
     let unit = entity.unit.as_ref()?;
+    if unit.garrisoned.is_some() {
+        return None;
+    }
     let def = world.data.unit(entity.def)?;
     let sight =
         i64::from(world.unit_stat(entity.owner, def, Stat::SightTiles)).saturating_mul(SIGHT_SCALE);

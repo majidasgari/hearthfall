@@ -48,6 +48,13 @@ pub fn separate(world: &mut World) {
         if entity.unit.is_none() || world.data.unit(entity.def).is_none() {
             continue;
         }
+        if entity
+            .unit
+            .as_ref()
+            .is_some_and(|unit| unit.garrisoned.is_some())
+        {
+            continue;
+        }
         if let Some(index) = cell_index(entity.pos.tile(), w, h) {
             world.sep_grid[index].push(entity.id);
         }
@@ -56,7 +63,14 @@ pub fn separate(world: &mut World) {
     let ids: Vec<EntityId> = world
         .entities
         .iter()
-        .filter(|entity| entity.unit.is_some() && world.data.unit(entity.def).is_some())
+        .filter(|entity| {
+            entity.unit.is_some()
+                && world.data.unit(entity.def).is_some()
+                && entity
+                    .unit
+                    .as_ref()
+                    .is_some_and(|unit| unit.garrisoned.is_none())
+        })
         .map(|entity| entity.id)
         .collect();
     let mut neighbours = Vec::new();
@@ -84,6 +98,9 @@ pub fn separate(world: &mut World) {
             let (Some(ua), Some(ub)) = (a.unit.as_ref(), b.unit.as_ref()) else {
                 continue;
             };
+            if ua.garrisoned.is_some() || ub.garrisoned.is_some() {
+                continue;
+            }
             let (a_moving, b_moving) = (ua.moving, ub.moving);
             if !a_moving && !b_moving {
                 continue;

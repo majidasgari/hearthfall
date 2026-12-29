@@ -21,6 +21,7 @@ fn req(entity: EntityId, start: (u16, u16), goal: (u16, u16), layer: MoveLayer) 
         start: t(start.0, start.1),
         goal: t(goal.0, goal.1),
         layer,
+        player: hf_core::PlayerId(0),
     }
 }
 
