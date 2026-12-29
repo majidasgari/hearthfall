@@ -1,6 +1,7 @@
 //! Isometric camera: viewport mapping, zoom and pan.
 
 use hf_core::Tile;
+use hf_sim::Map;
 
 use crate::iso::{tile_at_iso, tile_center_iso};
 
@@ -60,6 +61,33 @@ impl Camera {
         let (x, y) = tile_center_iso(t);
         self.x = x;
         self.y = y;
+    }
+
+    /// Keeps the camera centre within the map's isometric bounds plus at most
+    /// half a viewport of overscroll in iso x and iso y.
+    pub fn clamp_to_map(&mut self, map: &Map, vp: (f32, f32)) {
+        let max_x = map.width().saturating_sub(1);
+        let max_y = map.height().saturating_sub(1);
+        let corners = [
+            tile_center_iso(Tile { x: 0, y: 0 }),
+            tile_center_iso(Tile { x: max_x, y: 0 }),
+            tile_center_iso(Tile { x: 0, y: max_y }),
+            tile_center_iso(Tile { x: max_x, y: max_y }),
+        ];
+        let min_x = corners.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
+        let max_iso_x = corners
+            .iter()
+            .map(|p| p.0)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let min_y = corners.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
+        let max_iso_y = corners
+            .iter()
+            .map(|p| p.1)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let half_x = vp.0 / (2.0 * self.zoom);
+        let half_y = vp.1 / (2.0 * self.zoom);
+        self.x = self.x.clamp(min_x - half_x, max_iso_x + half_x);
+        self.y = self.y.clamp(min_y - half_y, max_iso_y + half_y);
     }
 
     /// Inclusive, conservative tile bounds covering the viewport.
@@ -252,6 +280,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn clamp_to_map_keeps_the_centre_inside_the_allowed_box() {
+        let map = hf_sim::Map::new(12, 8, hf_sim::Terrain::Grass);
+        let vp = (800.0, 600.0);
+        let half = (vp.0 / 2.0, vp.1 / 2.0);
+        let top_left = tile_center_iso(Tile { x: 0, y: 0 });
+        let top_right = tile_center_iso(Tile { x: 11, y: 0 });
+        let bottom_left = tile_center_iso(Tile { x: 0, y: 7 });
+        let bottom_right = tile_center_iso(Tile { x: 11, y: 7 });
+        let x_lo = bottom_left.0 - half.0;
+        let x_hi = top_right.0 + half.0;
+        let y_lo = top_left.1 - half.1;
+        let y_hi = bottom_right.1 + half.1;
+
+        let mut camera = Camera::new(-1.0e6, 1.0e6);
+        camera.clamp_to_map(&map, vp);
+        assert_close((camera.x, camera.y), (x_lo, y_hi), 1e-3, "left clamp");
+
+        camera.x = 1.0e6;
+        camera.y = -1.0e6;
+        camera.clamp_to_map(&map, vp);
+        assert_close((camera.x, camera.y), (x_hi, y_lo), 1e-3, "right clamp");
+
+        let mut inside = Camera::new(100.0, 100.0);
+        inside.clamp_to_map(&map, vp);
+        assert_eq!((inside.x, inside.y), (100.0, 100.0));
     }
 
     #[test]

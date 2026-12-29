@@ -1,5 +1,5 @@
 ## Current task
-14.1–14.5 (phase 15) — review fixes round 1 applied; check green; ready for review
+polish (camera controls) — edge gate, map clamp and H focus applied; check green; ready for review
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -70,6 +70,7 @@
 - 14.4 — trade wagon/barge shuttling between own/allied markets and harbors for distance-scaled gold — hermes
 - 14.5 — diplomacy matrix, `relation`/`allied`/`hostile`, `SetDiplomacy`, cartography shared ally vision — hermes
 - 14.1–14.5 — phase 15 review fixes (round 1): relic rejected by gather eligibility, conversion rejects non-unit/building targets, directional cartography vision — hermes
+- polish — playable camera controls: pointer edge gate, map-clamped camera and H go-to-Hall focus — hermes
 
 ## Blocked
 
