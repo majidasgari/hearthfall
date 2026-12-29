@@ -3,10 +3,14 @@
 //! Floats are allowed in this crate only (SPEC section 4.1).
 
 pub mod app;
+pub mod app_battle;
+mod app_battle_glue;
 mod app_build;
 mod app_summary;
 mod app_tech;
 pub mod assets;
+pub mod audio;
+pub mod battle_map;
 pub mod camera;
 pub mod demo_map;
 pub mod iso;

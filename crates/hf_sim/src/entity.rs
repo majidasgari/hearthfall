@@ -9,10 +9,26 @@ use crate::command::{Stance, Target};
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {
     Idle,
-    Move { to: Pos },
-    Gather { target: EntityId },
-    Build { site: EntityId },
-    Repair { site: EntityId },
+    Move {
+        to: Pos,
+    },
+    /// Walk toward `to`, engaging hostiles that come within sight.
+    AttackMove {
+        to: Pos,
+    },
+    /// Attack the entity `target` until it dies or the order is replaced.
+    Attack {
+        target: EntityId,
+    },
+    Gather {
+        target: EntityId,
+    },
+    Build {
+        site: EntityId,
+    },
+    Repair {
+        site: EntityId,
+    },
 }
 
 /// One queued unit in a building's training queue.
@@ -112,6 +128,12 @@ pub enum Route {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitState {
     pub stance: Stance,
+    /// Ticks until the next attack may fire; 0 means ready.
+    pub attack_cd: u32,
+    /// The entity this unit is fighting (explicit attack or auto-acquired).
+    pub target: Option<EntityId>,
+    /// Where an idle unit stands; Defensive units return here after a fight.
+    pub home: Pos,
     pub facing: u8,
     pub order: Order,
     /// Where the unit is currently walking to; movement is driven by `dest`, not by `order`.
@@ -138,6 +160,9 @@ impl UnitState {
     pub fn idle() -> Self {
         Self {
             stance: Stance::Aggressive,
+            attack_cd: 0,
+            target: None,
+            home: Pos::default(),
             facing: 0,
             order: Order::Idle,
             dest: Pos::default(),
@@ -194,6 +219,12 @@ mod tests {
         let moving = Entity {
             unit: Some(UnitState {
                 stance: Stance::HoldGround,
+                attack_cd: 9,
+                target: Some(EntityId {
+                    index: 4,
+                    generation: 1,
+                }),
+                home: Pos::new(50, 60),
                 facing: 5,
                 order: Order::Move {
                     to: Pos::new(-90, 120),
@@ -264,6 +295,9 @@ mod tests {
             unit,
             UnitState {
                 stance: Stance::Aggressive,
+                attack_cd: 0,
+                target: None,
+                home: Pos::default(),
                 facing: 0,
                 order: Order::Idle,
                 dest: Pos::default(),

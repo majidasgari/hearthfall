@@ -4,6 +4,7 @@ use std::io::Write;
 
 use hf_client::app::{App, Demo};
 use hf_client::assets::load_atlas;
+use hf_client::audio::load_sounds;
 use hf_client::placement;
 use hf_client::render::entities::draw_units;
 use hf_client::render::minimap::Minimap;
@@ -195,7 +196,7 @@ async fn main() {
     let sprite_demo = cli.demo == Demo::Sprites;
     let session_demo = matches!(
         cli.demo,
-        Demo::Match | Demo::Pathing | Demo::Economy | Demo::Build | Demo::Tech
+        Demo::Match | Demo::Pathing | Demo::Economy | Demo::Build | Demo::Tech | Demo::Battle
     );
 
     let sprite_sheet = if sprite_demo {
@@ -209,6 +210,7 @@ async fn main() {
         None
     };
 
+    let sounds = load_sounds(&assets_dir).await;
     let screenshot = cli.screenshot.as_deref();
     let mut frame: u32 = 0;
     let mut events = Vec::new();
@@ -239,6 +241,21 @@ async fn main() {
         }
         app.positions.set_alpha(app.clock.interp_alpha());
 
+        for event in &events {
+            sounds.play_for_event(event);
+        }
+        if let Some(session) = app.session.as_ref() {
+            let world = session.world();
+            let me = session.local_player();
+            let hit_me = events
+                .iter()
+                .any(|event| app.alerts.event_hits_player(event, world, me));
+            app.alerts.set_tick(world.tick);
+            if hit_me {
+                sounds.play("alert_attack");
+            }
+        }
+
         if let Some((atlas, data)) = &sprite_sheet {
             sheet::draw_sprites(atlas, data, vp);
         } else {
@@ -259,6 +276,7 @@ async fn main() {
             }
             app.draw_drag_rect();
             minimap.draw(&app.camera, vp);
+            app.alerts.draw(&app.camera, vp);
             if let Some(session) = app.session.as_ref() {
                 hud::draw_hud(session.world(), session.local_player(), &app.selection);
                 if let Some(def) = app.placement.def {

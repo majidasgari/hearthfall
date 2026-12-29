@@ -1,5 +1,5 @@
 ## Current task
-8.1, 8.2, 8.3
+9.1–9.5 (phase 10) — review fixes round 1 done
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -37,6 +37,12 @@
 - 8.1–8.3 — phase 09 review fixes (round 2): restored era-I palette order and cost_label regression tests — hermes
 - 8.1–8.3 — phase 09 review fixes (round 3): arrow_slits ArrowRangeTiles effect and effect-summary tooltip — hermes
 - 8.1–8.3 — phase 09 review fixes (round 4): verified arrow_slits effect, flag-only list and tooltip; added producer and flag_text regression guards — hermes
+- 9.1 — melee combat, damage formula (armor, tag bonuses, ±25% elevation, minimum 1) and death removal — hermes
+- 9.2 — projectiles with flight time, accuracy scatter, Trajectory lead, splash, pierce and Powder Raft — hermes
+- 9.3 — stances, auto-target priority, AttackMove and Defensive return-to-post — hermes
+- 9.4 — elevation and bonus damage wired through `World::compute_damage`, War Beast melee splash — hermes
+- 9.5 — client sounds with 80 ms throttle, minimap attack alerts, Space jump and `--demo battle` — hermes
+- 9.1–9.5 — phase 10 review fixes (round 1): Boulder friendly fire and pre-step snapshot for fatal-hit alerts — hermes
 
 ## Blocked
 
@@ -67,3 +73,6 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo build
 cargo test -p hf_sim --test research
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo tech --frames 700 --fixed-dt 50 --screenshot docs/screenshots/phase09.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo tech
+cargo test -p hf_sim --test combat --test combat_damage --test projectile --test target --test target_priority
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo battle --frames 500 --fixed-dt 50 --screenshot docs/screenshots/phase10.png
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo battle

@@ -23,6 +23,12 @@ pub fn apply_command(
     match cmd {
         Command::Delete { entity } => delete_entity(world, issuer, *entity, events),
         Command::Move { units, to, .. } => order_units(world, issuer, units, Some(*to)),
+        Command::Attack { units, target, .. } => {
+            crate::apply_combat::attack_command(world, issuer, units, *target)
+        }
+        Command::AttackMove { units, to, .. } => {
+            crate::apply_combat::attack_move_command(world, issuer, units, *to)
+        }
         Command::Gather { units, target, .. } => gather_units(world, issuer, units, *target),
         Command::Build {
             units, def, tile, ..
@@ -69,6 +75,11 @@ fn set_stance(
             continue;
         };
         unit.stance = stance;
+        if matches!(stance, crate::command::Stance::NoAttack)
+            && !matches!(unit.order, Order::Attack { .. })
+        {
+            unit.target = None;
+        }
         changed = true;
     }
     changed
@@ -94,6 +105,7 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
         match to {
             Some(to) => {
                 unit.order = Order::Move { to };
+                unit.target = None;
                 unit.dest = to;
                 unit.moving = true;
                 unit.route = Route::None;
@@ -105,6 +117,8 @@ fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Opti
             None => {
                 // Stop resets the routing state to idle; stance and facing are kept.
                 unit.order = Order::Idle;
+                unit.target = None;
+                unit.home = pos;
                 unit.dest = pos;
                 unit.moving = false;
                 unit.route = Route::None;
@@ -152,6 +166,7 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
             continue;
         };
         unit.order = Order::Gather { target };
+        unit.target = None;
         unit.gather = Some(GatherState {
             target,
             carrying: 0,

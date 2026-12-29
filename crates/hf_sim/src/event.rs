@@ -2,17 +2,46 @@
 //!
 //! Events are outputs only and are never stored in `World`.
 
-use hf_core::{DefId, EntityId, PlayerId};
+use hf_core::{DefId, EntityId, PlayerId, Pos};
 use serde::{Deserialize, Serialize};
 
 /// Something that happened during a tick.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SimEvent {
-    Attacked { target: EntityId, by: EntityId },
-    Died { id: EntityId },
-    Built { id: EntityId },
-    Trained { player: PlayerId, def: DefId },
-    ResearchDone { player: PlayerId, def: DefId },
+    Attacked {
+        target: EntityId,
+        by: EntityId,
+    },
+    /// Damage dealt to `target` (melee, splash or a projectile hit).
+    Dealt {
+        target: EntityId,
+        amount: i32,
+    },
+    /// A projectile was launched; `kind` is [`crate::ProjectileKind`] as a u8.
+    ProjectileFired {
+        from: Pos,
+        to: Pos,
+        kind: u8,
+    },
+    /// A projectile reached `to`; `kind` is [`crate::ProjectileKind`] as a u8.
+    ProjectileHit {
+        to: Pos,
+        kind: u8,
+    },
+    Died {
+        id: EntityId,
+    },
+    Built {
+        id: EntityId,
+    },
+    Trained {
+        player: PlayerId,
+        def: DefId,
+    },
+    ResearchDone {
+        player: PlayerId,
+        def: DefId,
+    },
 }
 
 #[cfg(test)]
@@ -31,6 +60,16 @@ mod tests {
         };
         let events = [
             SimEvent::Attacked { target, by },
+            SimEvent::Dealt { target, amount: 7 },
+            SimEvent::ProjectileFired {
+                from: Pos::new(10, 20),
+                to: Pos::new(100, 200),
+                kind: 1,
+            },
+            SimEvent::ProjectileHit {
+                to: Pos::new(100, 200),
+                kind: 1,
+            },
             SimEvent::Died { id: target },
             SimEvent::Built { id: by },
             SimEvent::Trained {

@@ -371,6 +371,7 @@ fn unit_mut(world: &mut World, id: EntityId) -> Option<&mut UnitState> {
 
 /// Resets a unit's routing state and gives it a work order toward `dest`.
 fn start_work(unit: &mut UnitState, order: Order, dest: Pos) {
+    unit.target = None;
     unit.order = order;
     unit.dest = dest;
     unit.moving = true;

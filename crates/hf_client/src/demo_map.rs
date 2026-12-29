@@ -14,6 +14,7 @@ pub enum Demo {
     Economy,
     Build,
     Tech,
+    Battle,
 }
 
 impl Demo {
@@ -27,6 +28,7 @@ impl Demo {
             "economy" => Self::Economy,
             "build" => Self::Build,
             "tech" => Self::Tech,
+            "battle" => Self::Battle,
             _ => Self::Terrain,
         }
     }
@@ -41,6 +43,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Economy => economy_map(),
         Demo::Build => build_map(),
         Demo::Tech => build_map(),
+        Demo::Battle => crate::battle_map::battle_map(),
     }
 }
 

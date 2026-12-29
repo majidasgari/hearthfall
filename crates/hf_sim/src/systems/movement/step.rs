@@ -165,6 +165,8 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
         Some(Outcome::Arrived) => {
             entity.pos = dest;
             finish_trip(unit);
+            // An arrived unit is idle here: this is its new post.
+            unit.home = dest;
         }
         Some(Outcome::Stopped) => finish_trip(unit),
         None => {}

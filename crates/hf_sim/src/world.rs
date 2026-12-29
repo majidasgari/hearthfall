@@ -20,6 +20,7 @@ use crate::path::{MoveLayer, PassGrid};
 use crate::player::Player;
 use crate::store::EntityStore;
 use crate::systems;
+use crate::systems::projectile::Projectile;
 
 /// Fixed PCG32 stream used by every world.
 const WORLD_STREAM: u64 = 0x4846_4641_4c4c;
@@ -39,6 +40,10 @@ pub struct World {
     pub flows: Vec<(Tile, u8, FlowField)>,
     /// Tusker contact counters: `(tusker, unit, contact ticks since last strike)`.
     pub tusk_contacts: Vec<(EntityId, EntityId, u16)>,
+    /// Projectiles in flight, resolved in insertion order.
+    pub projectiles: Vec<Projectile>,
+    /// Entity positions at the end of the previous tick, for the Trajectory lead.
+    pub last_pos: Vec<(EntityId, Pos)>,
     /// Per-tile buckets of unit ids, rebuilt by the separation pass every tick.
     #[serde(skip)]
     pub sep_grid: Vec<Vec<EntityId>>,
@@ -65,6 +70,8 @@ impl World {
             path_queue: PathQueue::default(),
             flows: Vec::new(),
             tusk_contacts: Vec::new(),
+            projectiles: Vec::new(),
+            last_pos: Vec::new(),
             sep_grid: Vec::new(),
         }
     }
@@ -81,6 +88,7 @@ impl World {
         if let Some(entity) = self.entities.get_mut(id) {
             let mut unit = UnitState::idle();
             unit.dest = pos;
+            unit.home = pos;
             entity.unit = Some(unit);
         }
         Some(id)
@@ -181,6 +189,7 @@ impl World {
         for (issuer, cmd) in cmds {
             apply::apply_command(self, *issuer, cmd, events);
         }
+        systems::target::run(self);
         systems::movement::plan(self);
         systems::movement::run(self);
         systems::gather::run(self, events);
@@ -188,6 +197,10 @@ impl World {
         systems::construct::run(self, events);
         systems::production::run(self, events);
         systems::research::run(self, events);
+        systems::combat::run(self, events);
+        systems::projectile::run(self, events);
+        systems::death::run(self, events);
+        self.snapshot_positions();
         self.tick = self.tick.wrapping_add(1);
     }
 

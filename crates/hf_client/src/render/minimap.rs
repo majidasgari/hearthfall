@@ -11,7 +11,7 @@ use crate::iso::{terrain_color, tile_at_iso};
 /// Width and height of the minimap box in screen pixels.
 pub const MINIMAP_SIZE: f32 = 200.0;
 /// Gap between the minimap box and the bottom/right screen edges.
-const MARGIN: f32 = 8.0;
+pub const MARGIN: f32 = 8.0;
 /// Colour of the minimap border.
 const BORDER_COLOR: Color = Color::new(0.75, 0.78, 0.8, 1.0);
 

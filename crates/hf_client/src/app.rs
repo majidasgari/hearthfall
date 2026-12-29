@@ -1,12 +1,13 @@
 //! Client application state: demo maps, camera input, selection and the fixed-step clock.
 
-use hf_core::{EntityId, Pos, TILE_POS, Tile, clamp_i32};
+use hf_core::{EntityId, Pos, Tile};
 use hf_net::LocalSession;
 use hf_sim::{Command, Map, SimEvent};
 use macroquad::prelude::*;
 
+use crate::app_battle_glue::BattleState;
 use crate::camera::Camera;
-use crate::iso::iso_to_pos;
+use crate::iso::pos_to_iso;
 use crate::placement::Placement;
 use crate::render::entities::{EntityView, Positions};
 use crate::selection::{Selection, unit_at_point, units_in_rect};
@@ -15,6 +16,7 @@ use crate::setup::{
     pathing_setup, tech_setup,
 };
 use crate::timing::FixedClock;
+use crate::ui::alerts::Alerts;
 
 pub use crate::demo_map::Demo;
 use crate::demo_map::demo_map as build_demo_map;
@@ -64,6 +66,10 @@ pub struct App {
     pub(crate) tech_hall: Option<EntityId>,
     /// How many scripted tech-demo research commands have been submitted.
     pub(crate) tech_stage: u8,
+    /// Recent attack alerts for the minimap flash and the Space jump.
+    pub alerts: Alerts,
+    /// State and totals of the `--demo battle` run.
+    pub battle: BattleState,
 }
 
 impl App {
@@ -73,6 +79,7 @@ impl App {
         let mut economy_orders = Vec::new();
         let mut build_hall = None;
         let mut tech_hall = None;
+        let mut battle_army = Vec::new();
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
             Demo::Pathing => pathing_setup(),
@@ -90,6 +97,11 @@ impl App {
                 let setup = tech_setup();
                 tech_hall = setup.hall;
                 (Some(setup.session), setup.settler_ids, setup.settler_spawns)
+            }
+            Demo::Battle => {
+                let setup = crate::app_battle::battle_setup();
+                battle_army = setup.army;
+                (Some(setup.session), Vec::new(), Vec::new())
             }
             _ => (None, Vec::new(), Vec::new()),
         };
@@ -119,6 +131,11 @@ impl App {
             build_stage: 0,
             tech_hall,
             tech_stage: 0,
+            alerts: Alerts::new(),
+            battle: BattleState {
+                army: battle_army,
+                ..BattleState::default()
+            },
         }
     }
 
@@ -132,6 +149,14 @@ impl App {
         let dt = get_frame_time();
         let zoom = self.camera.zoom;
         let mouse = mouse_position();
+
+        if is_key_pressed(KeyCode::Space)
+            && let Some(pos) = self.alerts.last_position()
+        {
+            let (x, y) = pos_to_iso(pos.x, pos.y);
+            self.camera.x = x;
+            self.camera.y = y;
+        }
 
         if self.placement.def.is_some() {
             self.handle_placement_input(mouse, vp);
@@ -259,31 +284,6 @@ impl App {
         }
     }
 
-    /// Right click: order the selected units to the ground position under the
-    /// cursor, clamped to the map bounds.
-    fn order_move(&mut self, mouse: (f32, f32), vp: (f32, f32)) {
-        if self.selection.is_empty() {
-            return;
-        }
-        let iso = self.camera.iso_of_screen(mouse, vp);
-        let (px, py) = iso_to_pos(iso.0, iso.1);
-        let max_x = i32::from(self.map.width()) * TILE_POS;
-        let max_y = i32::from(self.map.height()) * TILE_POS;
-        let to = Pos::new(
-            clamp_i32(px.round() as i32, 0, max_x),
-            clamp_i32(py.round() as i32, 0, max_y),
-        );
-        let units = self.selection.units.clone();
-        let Some(session) = self.session.as_mut() else {
-            return;
-        };
-        session.submit(vec![Command::Move {
-            units,
-            to,
-            queue: false,
-        }]);
-    }
-
     /// Runs one simulation tick, including the scripted match/pathing demo triggers.
     pub fn sim_tick(&mut self, events: &mut Vec<SimEvent>) {
         let Some((turn, tick_in_turn)) = self
@@ -319,14 +319,18 @@ impl App {
         // Build demo: scripted Build, Train and Build commands at turns 0, 60 and 200.
         self.script_build(turn, tick_in_turn);
         self.script_tech(turn, tick_in_turn);
+        self.script_battle(turn, tick_in_turn);
 
         let Some(session) = self.session.as_mut() else {
             return;
         };
+        let start_events = events.len();
         self.positions.snapshot(session.world());
+        self.alerts.begin_tick(session.world());
         session.step_tick(events);
         self.selection.retain_alive(session.world());
         self.retain_selected_building();
+        self.record_events(&events[start_events..]);
     }
 
     /// Queues a Move for the six demo settlers; does nothing without them.

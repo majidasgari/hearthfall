@@ -63,6 +63,7 @@ impl App {
             Demo::Economy => self.economy_summary(),
             Demo::Build => self.build_summary(),
             Demo::Tech => self.tech_summary(),
+            Demo::Battle => self.battle_summary_line(),
             _ => None,
         }
     }
