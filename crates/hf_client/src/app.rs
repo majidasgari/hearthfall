@@ -5,6 +5,7 @@ use hf_sim::{Command, Map, SimEvent};
 use macroquad::prelude::*;
 
 use crate::app_battle_glue::BattleState;
+use crate::app_input::edge_axes;
 use crate::camera::Camera;
 use crate::client_session::{ClientSession, SessionStep};
 use crate::iso::pos_to_iso;
@@ -25,8 +26,6 @@ use crate::demo_map::demo_map as build_demo_map;
 const PAN_SPEED: f32 = 600.0;
 /// Iso units per second for edge scrolling (before the zoom division).
 const EDGE_SCROLL_SPEED: f32 = 400.0;
-/// Distance in pixels from a screen edge that triggers edge scrolling.
-const EDGE_MARGIN: f32 = 20.0;
 /// Mouse travel in pixels that turns a left click into a box-selection drag.
 pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
 
@@ -140,7 +139,8 @@ impl App {
             _ => (None, Vec::new(), Vec::new()),
         };
         let session = session.map(ClientSession::from);
-        let camera = demo_camera(demo, &map);
+        let mut camera = demo_camera(demo, &map);
+        camera.clamp_to_map(&map, (0.0, 0.0));
         let selected_building = if demo == Demo::Tech { tech_hall } else { None };
         Self {
             demo,
@@ -199,6 +199,12 @@ impl App {
             self.camera.x = x;
             self.camera.y = y;
         }
+        if is_key_pressed(KeyCode::H) {
+            self.focus_home(vp);
+        }
+        if self.handle_minimap_click(mouse, vp) {
+            return;
+        }
 
         if self.placement.def.is_some() {
             self.handle_placement_input(mouse, vp);
@@ -222,25 +228,14 @@ impl App {
         if axis_x != 0.0 || axis_y != 0.0 {
             let step = PAN_SPEED * dt / zoom;
             self.camera.pan_iso(axis_x * step, axis_y * step);
+            self.camera.clamp_to_map(&self.map, vp);
         }
 
-        let edge_x = if mouse.0 < EDGE_MARGIN {
-            -1.0
-        } else if mouse.0 > vp.0 - EDGE_MARGIN {
-            1.0
-        } else {
-            0.0
-        };
-        let edge_y = if mouse.1 < EDGE_MARGIN {
-            -1.0
-        } else if mouse.1 > vp.1 - EDGE_MARGIN {
-            1.0
-        } else {
-            0.0
-        };
+        let (edge_x, edge_y) = edge_axes(mouse, vp);
         if edge_x != 0.0 || edge_y != 0.0 {
             let step = EDGE_SCROLL_SPEED * dt / zoom;
             self.camera.pan_iso(edge_x * step, edge_y * step);
+            self.camera.clamp_to_map(&self.map, vp);
         }
 
         if is_mouse_button_down(MouseButton::Middle) {
@@ -248,6 +243,7 @@ impl App {
                 let dx = mouse.0 - prev.0;
                 let dy = mouse.1 - prev.1;
                 self.camera.pan_iso(-dx / zoom, -dy / zoom);
+                self.camera.clamp_to_map(&self.map, vp);
             }
             self.drag_prev = Some(mouse);
         } else {
@@ -257,6 +253,7 @@ impl App {
         let (_, wheel_y) = mouse_wheel();
         if wheel_y != 0.0 {
             self.camera.zoom_at(mouse, vp, 1.0 + 0.1 * wheel_y);
+            self.camera.clamp_to_map(&self.map, vp);
         }
 
         let tile = self.camera.tile_under(mouse, vp);
@@ -393,3 +390,7 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "app_input_tests.rs"]
+mod input_tests;

@@ -1,5 +1,5 @@
 ## Current task
-15.1–15.9 (phase 16) — round 16e review fixes applied; check green
+15.1–15.9 (phase 16) done — merged with polish/play (camera clamp, demo fog gate, minimap drag, H home); next: phase 17 (M16 maps)
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -84,6 +84,8 @@
 - 15.1–15.9 — phase 16 review fixes (round 16d): regenerated `assets/sprites/atlas.png`/`atlas.toml` to 6555 frames (all 54 units have idle frames) and `docs/screenshots/phase16.png` now shows both unique units; added saved-atlas idle-frame test; Sunmarch free first Abbey tech is restored on cancel, delete and death via `BuildingState.research_free` — hermes
 - 15.1–15.9 — phase 16 review fixes (round 16e): `combat::process_unit` classifies ranged vs melee from the base `def.range > 0` (with base reach 800 for melee) so Ashfeld's Long Barrels range bonus no longer turns the Ram into an Arrow shooter; added `ram_remains_melee_after_long_barrels_range_bonus` to `tests/faction_range_fix.rs` — hermes
 - 15.1–15.9 — phase 16 review fixes (round 16f): unique units/techs gated to their owning faction in sim and command panel; setup faction list loaded from `GameData::factions()` keyed by faction key; upgrade rows inherit line `from` building key for tags/costs; command panel and tooltips use `World::unit_cost`/`building_cost`/`tech_cost` — hermes
+- polish — playable camera controls: pointer edge gate, map-clamped camera and H go-to-Hall focus — hermes
+- polish 2 — fog overlay only in fog demo, 20% map overscroll, minimap click/drag camera and debug controls hint — hermes
 
 ## Blocked
 
