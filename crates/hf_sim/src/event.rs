@@ -11,6 +11,7 @@ pub enum SimEvent {
     Attacked { target: EntityId, by: EntityId },
     Died { id: EntityId },
     Built { id: EntityId },
+    Trained { player: PlayerId, def: DefId },
     ResearchDone { player: PlayerId, def: DefId },
 }
 
@@ -32,6 +33,10 @@ mod tests {
             SimEvent::Attacked { target, by },
             SimEvent::Died { id: target },
             SimEvent::Built { id: by },
+            SimEvent::Trained {
+                player: PlayerId(1),
+                def: DefId(7),
+            },
             SimEvent::ResearchDone {
                 player: PlayerId(4),
                 def: DefId(42),

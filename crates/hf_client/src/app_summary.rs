@@ -61,8 +61,46 @@ impl App {
                 ))
             }
             Demo::Economy => self.economy_summary(),
+            Demo::Build => self.build_summary(),
             _ => None,
         }
+    }
+
+    /// The summary line printed when the build demo ends.
+    pub fn build_summary(&self) -> Option<String> {
+        let session = self.session.as_ref()?;
+        let world = session.world();
+        let player = session.local_player();
+        let buildings = world
+            .entities
+            .iter()
+            .filter(|entity| entity.building.is_some())
+            .count();
+        let complete = world
+            .entities
+            .iter()
+            .filter(|entity| {
+                entity
+                    .building
+                    .as_ref()
+                    .is_some_and(|building| building.is_complete())
+            })
+            .count();
+        let units = world
+            .entities
+            .iter()
+            .filter(|entity| entity.unit.is_some() && entity.resource.is_none())
+            .count();
+        let used = world.pop_used(player);
+        let cap = world.pop_cap(player);
+        let queue = self
+            .build_hall
+            .and_then(|id| world.entities.get(id))
+            .and_then(|entity| entity.building.as_ref())
+            .map_or(0, |building| building.queue.len());
+        Some(format!(
+            "demo build: buildings {buildings} complete {complete} units {units} pop {used}/{cap} queue {queue}"
+        ))
     }
 
     /// The summary line printed when the economy demo ends: totals in whole units

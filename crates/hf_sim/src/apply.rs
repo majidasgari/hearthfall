@@ -2,6 +2,9 @@
 
 use hf_core::{EntityId, PlayerId, Pos};
 
+use crate::apply_build::{
+    build_command, cancel_queue_command, repair_command, set_rally_command, train_command,
+};
 use crate::command::Command;
 use crate::entity::{GatherPhase, GatherState, Order, Route};
 use crate::event::SimEvent;
@@ -10,9 +13,10 @@ use crate::world::World;
 /// Applies one command if it is valid. Returns `true` when the command had an effect.
 ///
 /// Every command is validated in the simulation; invalid commands are ignored and never panic.
-/// At this phase [`Command::Move`], [`Command::Gather`], [`Command::Stop`] and
-/// [`Command::Delete`] have an effect; all other commands are accepted by shape only
-/// and report `false`. Definitions are read from `world.data` whenever a command
+/// [`Command::Move`], [`Command::Gather`], [`Command::Stop`], [`Command::Delete`],
+/// [`Command::Build`], [`Command::Repair`], [`Command::Train`], [`Command::CancelQueue`]
+/// and [`Command::SetRally`] have an effect; all other commands are accepted by shape
+/// only and report `false`. Definitions are read from `world.data` whenever a command
 /// needs them.
 pub fn apply_command(
     world: &mut World,
@@ -24,6 +28,21 @@ pub fn apply_command(
         Command::Delete { entity } => delete_entity(world, issuer, *entity, events),
         Command::Move { units, to, .. } => order_units(world, issuer, units, Some(*to)),
         Command::Gather { units, target, .. } => gather_units(world, issuer, units, *target),
+        Command::Build {
+            units, def, tile, ..
+        } => build_command(world, issuer, units, *def, *tile),
+        Command::Repair { units, target, .. } => repair_command(world, issuer, units, *target),
+        Command::Train {
+            building,
+            def,
+            count,
+        } => train_command(world, issuer, *building, *def, *count),
+        Command::CancelQueue { building, slot } => {
+            cancel_queue_command(world, issuer, *building, *slot)
+        }
+        Command::SetRally { building, target } => {
+            set_rally_command(world, issuer, *building, *target)
+        }
         Command::Stop { units } => order_units(world, issuer, units, None),
         _ => false,
     }

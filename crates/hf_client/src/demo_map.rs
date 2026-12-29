@@ -12,6 +12,7 @@ pub enum Demo {
     Match,
     Pathing,
     Economy,
+    Build,
 }
 
 impl Demo {
@@ -23,6 +24,7 @@ impl Demo {
             "match" => Self::Match,
             "pathing" => Self::Pathing,
             "economy" => Self::Economy,
+            "build" => Self::Build,
             _ => Self::Terrain,
         }
     }
@@ -35,7 +37,13 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Terrain | Demo::Match => terrain_demo(),
         Demo::Pathing => choke_map(),
         Demo::Economy => economy_map(),
+        Demo::Build => build_map(),
     }
+}
+
+/// The 48x48 build demo map: open grass for placing a hall, barracks and cottage.
+pub fn build_map() -> Map {
+    Map::new(48, 48, Terrain::Grass)
 }
 
 /// The 48x48 economy demo map: grass with a few dirt patches around the hall and fields.
@@ -222,6 +230,7 @@ mod tests {
         assert_eq!(Demo::parse("match"), Demo::Match);
         assert_eq!(Demo::parse("pathing"), Demo::Pathing);
         assert_eq!(Demo::parse("economy"), Demo::Economy);
+        assert_eq!(Demo::parse("build"), Demo::Build);
         assert_eq!(Demo::parse("something else"), Demo::Terrain);
     }
 
@@ -233,6 +242,15 @@ mod tests {
         assert_eq!(map.terrain(Tile { x: 10, y: 10 }), Some(Terrain::Dirt));
         assert_eq!(map.terrain(Tile { x: 20, y: 10 }), Some(Terrain::Dirt));
         assert_eq!(map.elevation(Tile { x: 10, y: 10 }), Some(0));
+    }
+
+    #[test]
+    fn build_map_is_flat_grass_and_forty_eight_square() {
+        let map = demo_map(Demo::Build);
+        assert_eq!((map.width(), map.height()), (48, 48));
+        assert_eq!(map.terrain(Tile { x: 12, y: 12 }), Some(Terrain::Grass));
+        assert_eq!(map.terrain(Tile { x: 16, y: 14 }), Some(Terrain::Grass));
+        assert_eq!(map.elevation(Tile { x: 24, y: 24 }), Some(0));
     }
 
     #[test]

@@ -7,10 +7,12 @@ use macroquad::prelude::*;
 
 use crate::camera::Camera;
 use crate::iso::iso_to_pos;
+use crate::placement::Placement;
 use crate::render::entities::{EntityView, Positions};
 use crate::selection::{Selection, unit_at_point, units_in_rect};
 use crate::setup::{
-    FIRST_MOVE, PATHING_TARGET, SECOND_MOVE, demo_camera, economy_setup, match_setup, pathing_setup,
+    FIRST_MOVE, PATHING_TARGET, SECOND_MOVE, build_setup, demo_camera, economy_setup, match_setup,
+    pathing_setup,
 };
 use crate::timing::FixedClock;
 
@@ -50,6 +52,12 @@ pub struct App {
     pub(crate) settler_spawns: Vec<Pos>,
     /// Scripted `(units, target)` gather orders of the economy demo.
     economy_orders: Vec<(Vec<EntityId>, EntityId)>,
+    /// Building placement mode (ghost preview), task 7.1.
+    pub placement: Placement,
+    /// The build demo's hall, used by the scripted training command.
+    pub(crate) build_hall: Option<EntityId>,
+    /// How many scripted build-demo commands have been submitted.
+    pub(crate) build_stage: u8,
 }
 
 impl App {
@@ -57,12 +65,18 @@ impl App {
     pub fn new(demo: Demo) -> Self {
         let map = build_demo_map(demo);
         let mut economy_orders = Vec::new();
+        let mut build_hall = None;
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
             Demo::Pathing => pathing_setup(),
             Demo::Economy => {
                 let setup = economy_setup();
                 economy_orders = setup.gather_orders;
+                (Some(setup.session), setup.settler_ids, setup.settler_spawns)
+            }
+            Demo::Build => {
+                let setup = build_setup();
+                build_hall = setup.hall;
                 (Some(setup.session), setup.settler_ids, setup.settler_spawns)
             }
             _ => (None, Vec::new(), Vec::new()),
@@ -86,6 +100,9 @@ impl App {
             settler_ids,
             settler_spawns,
             economy_orders,
+            placement: Placement::default(),
+            build_hall,
+            build_stage: 0,
         }
     }
 
@@ -99,6 +116,11 @@ impl App {
         let dt = get_frame_time();
         let zoom = self.camera.zoom;
         let mouse = mouse_position();
+
+        if self.placement.def.is_some() {
+            self.handle_placement_input(mouse, vp);
+            return;
+        }
 
         let mut axis_x = 0.0;
         let mut axis_y = 0.0;
@@ -157,29 +179,33 @@ impl App {
         let tile = self.camera.tile_under(mouse, vp);
         self.hover = self.map.in_bounds(tile).then_some(tile);
 
+        // A click on the command grid is handled by the panel, not by selection.
+        let over_panel = self.panel_pointer_blocked(mouse, vp);
         let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        if is_mouse_button_pressed(MouseButton::Left) {
-            self.select_drag = Some(mouse);
-        }
-        if is_mouse_button_released(MouseButton::Left)
-            && let Some(start) = self.select_drag.take()
-        {
-            let dx = mouse.0 - start.0;
-            let dy = mouse.1 - start.1;
-            if dx * dx + dy * dy >= DRAG_THRESHOLD * DRAG_THRESHOLD {
-                let rect = (
-                    start.0.min(mouse.0),
-                    start.1.min(mouse.1),
-                    start.0.max(mouse.0),
-                    start.1.max(mouse.1),
-                );
-                self.box_select(rect, vp, shift);
-            } else {
-                self.click_select(mouse, tile, vp, shift);
+        if !over_panel {
+            if is_mouse_button_pressed(MouseButton::Left) {
+                self.select_drag = Some(mouse);
             }
-        }
-        if is_mouse_button_pressed(MouseButton::Right) {
-            self.order_move(mouse, vp);
+            if is_mouse_button_released(MouseButton::Left)
+                && let Some(start) = self.select_drag.take()
+            {
+                let dx = mouse.0 - start.0;
+                let dy = mouse.1 - start.1;
+                if dx * dx + dy * dy >= DRAG_THRESHOLD * DRAG_THRESHOLD {
+                    let rect = (
+                        start.0.min(mouse.0),
+                        start.1.min(mouse.1),
+                        start.0.max(mouse.0),
+                        start.1.max(mouse.1),
+                    );
+                    self.box_select(rect, vp, shift);
+                } else {
+                    self.click_select(mouse, tile, vp, shift);
+                }
+            }
+            if is_mouse_button_pressed(MouseButton::Right) {
+                self.order_move(mouse, vp);
+            }
         }
     }
 
@@ -272,6 +298,8 @@ impl App {
             self.scripted_first = true;
             self.submit_economy_orders();
         }
+        // Build demo: scripted Build, Train and Build commands at turns 0, 60 and 200.
+        self.script_build(turn, tick_in_turn);
 
         let Some(session) = self.session.as_mut() else {
             return;

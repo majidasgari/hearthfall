@@ -103,6 +103,9 @@ fn frame_index(order: Order, anim_ms: u32) -> (&'static str, u32) {
         Order::Idle => ("idle", (anim_ms / IDLE_FRAME_MS) % IDLE_FRAMES),
         Order::Move { .. } => ("move", (anim_ms / MOVE_FRAME_MS) % MOVE_FRAMES),
         Order::Gather { .. } => ("gather", (anim_ms / GATHER_FRAME_MS) % GATHER_FRAMES),
+        Order::Build { .. } | Order::Repair { .. } => {
+            ("gather", (anim_ms / GATHER_FRAME_MS) % GATHER_FRAMES)
+        }
     }
 }
 

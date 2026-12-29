@@ -1,5 +1,5 @@
 ## Current task
-6.1, 6.2, 6.3, 6.4
+7.1, 7.2, 7.3, 7.4
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -26,6 +26,10 @@
 - 6.3 — field buildings with 200 food and 70-timber auto-reseed — hermes
 - 6.4 — goat herding/claims, elk flee and carcass decay, tusker chase and bite — hermes
 - 6.1–6.4 — phase 07b review fixes: stationary carcasses, gather route reset on dest change, per-pair 40-tick tusker contact counters, saturating footprint distance, hunt and economy tests — hermes
+- 7.1 — building placement mode, validity, isometric ghost and the 3×5 command grid with tooltips/hotkeys — hermes
+- 7.2 — construction sites with builder-speed accumulation, completion auto-gather/idle and repair — hermes
+- 7.3 — training queues (cap 5), cancel refunds, spawn points and rally points — hermes
+- 7.4 — population used/cap, training pop reservation and HUD population — hermes
 
 ## Blocked
 
@@ -49,3 +53,7 @@ cargo test -p hf_sim --test apply_gather
 cargo test -p hf_sim --test hunt
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo economy --frames 900 --fixed-dt 50 --screenshot docs/screenshots/phase07.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo economy
+cargo test -p hf_sim --test construct
+cargo test -p hf_sim --test production
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo build --frames 900 --fixed-dt 50 --screenshot docs/screenshots/phase08.png
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo build

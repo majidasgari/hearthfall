@@ -6,7 +6,7 @@ use hf_net::LocalSession;
 use hf_sim::{Map, World};
 
 use crate::camera::Camera;
-use crate::demo_map::{Demo, choke_map, economy_map};
+use crate::demo_map::{Demo, build_map, choke_map, economy_map};
 use crate::iso::pos_to_iso;
 
 /// First scripted destination of the match demo (position units).
@@ -25,6 +25,14 @@ const PATHING_ZOOM: f32 = 0.5;
 const ECONOMY_FOCUS: Pos = Pos::new(16_000, 13_000);
 /// Camera zoom of the economy demo so hall, fields and their gathering spots fit.
 const ECONOMY_ZOOM: f32 = 0.8;
+/// Top-left tile where the build demo scripts a barracks.
+pub const BUILD_BARRACKS_TILE: Tile = Tile { x: 16, y: 14 };
+/// Top-left tile where the build demo scripts a cottage.
+pub const BUILD_COTTAGE_TILE: Tile = Tile { x: 12, y: 18 };
+/// Camera centre of the build demo, between the hall and the scripted sites.
+const BUILD_FOCUS: Pos = Pos::new(15_000, 15_500);
+/// Camera zoom of the build demo so hall, barracks and cottage all fit.
+const BUILD_ZOOM: f32 = 1.0;
 
 /// Camera framing for a demo map, focusing on the scripted action where there is one.
 pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
@@ -51,6 +59,14 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
                 x,
                 y,
                 zoom: ECONOMY_ZOOM,
+            }
+        }
+        Demo::Build => {
+            let (x, y) = pos_to_iso(BUILD_FOCUS.x, BUILD_FOCUS.y);
+            Camera {
+                x,
+                y,
+                zoom: BUILD_ZOOM,
             }
         }
         _ => {
@@ -210,6 +226,55 @@ pub fn economy_setup() -> EconomySetup {
         settler_ids,
         settler_spawns,
         gather_orders: orders,
+    }
+}
+
+/// The `--demo build` world: a hall and six settlers near tile (12, 12).
+pub struct BuildSetup {
+    pub session: LocalSession,
+    pub settler_ids: Vec<EntityId>,
+    pub settler_spawns: Vec<Pos>,
+    /// The player's hall, used for scripted training.
+    pub hall: Option<EntityId>,
+}
+
+/// Spawns the `--demo build` world for player 0 on the 48x48 build map.
+pub fn build_setup() -> BuildSetup {
+    const HALL_TILE: (u16, u16) = (12, 12);
+    const SETTLER_TILES: [(u16, u16); 6] =
+        [(13, 16), (14, 16), (15, 16), (13, 17), (14, 17), (15, 17)];
+
+    let owner = PlayerId(0);
+    let mut world = World::new(13);
+    world.map = build_map();
+    let hall = world.data.building_key("hall").and_then(|def| {
+        world.spawn_building(
+            def,
+            owner,
+            Tile {
+                x: HALL_TILE.0,
+                y: HALL_TILE.1,
+            },
+        )
+    });
+
+    let mut settler_ids = Vec::new();
+    let mut settler_spawns = Vec::new();
+    if let Some(def) = world.data.unit_key("settler") {
+        for (x, y) in SETTLER_TILES {
+            let pos = Pos::tile_center(Tile { x, y });
+            if let Some(id) = world.spawn_unit(def, owner, pos) {
+                settler_ids.push(id);
+                settler_spawns.push(pos);
+            }
+        }
+    }
+    let session = LocalSession::new(Game::from_world(world), owner);
+    BuildSetup {
+        session,
+        settler_ids,
+        settler_spawns,
+        hall,
     }
 }
 

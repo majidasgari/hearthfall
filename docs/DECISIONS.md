@@ -178,3 +178,42 @@
   `saturating_mul`/`saturating_add` like `Pos::dist_sq`. New integration tests live in
   `hf_sim/tests/hunt.rs`; `hf_client/tests/app_economy.rs` now asserts the exact economy summary line
   `demo economy: food 200 timber 200 gold 100 stone 200 gatherers 5/2/2/1` after tick 9.
+- 2026-12-29 — tasks 7.1–7.4 — parent glue beyond the listed files: the five new `World` queries
+  (`can_place`, `building_at`, `spawn_point_for`, `pop_used`, `pop_cap`) live in a new
+  `hf_sim/src/world_build.rs` `impl World` block and `world::building_origin` became `pub(crate)`, so
+  `world.rs` stays under 400 lines. The new command handlers live in `hf_sim/src/apply_build.rs`
+  (`apply.rs` only dispatches), with a shared `gather_state_for` helper used by construction's
+  auto-gather and production's rally. Under-construction `field` buildings carry their 200-food
+  `ResourceState` from the Build tick onward so completion needs no extra state.
+- 2026-12-29 — task 7.3 — `Train`'s `queued_units` in `pop_used + queued_units < pop_cap` counts every
+  queued item in all of the player's building queues, not just the training building's queue: population
+  is player-wide, so two buildings must not each be allowed to reserve the same free pop.
+- 2026-12-29 — task 7.2 — when a site completes, every owned unit still holding `Order::Build { site }`
+  is cleaned up, not only those inside reach: in reach with a non-empty `dropoff` and a qualifying
+  resource node within 12 Chebyshev tiles (`remaining > 0`, node `yields` in the dropoff list, ties by
+  `EntityId`) → auto-gather, otherwise `Idle`. Out-of-reach builders would otherwise keep a Build order
+  toward a finished building forever. A drop-off building with no qualifying node also idles its builders.
+- 2026-12-29 — task 7.2 — a repairer checks it can pay for the whole `min(2, def.hp - hp)` heal before
+  healing; if any component is short it goes Idle without healing and without a partial heal. Per-hp cost
+  is `cost_component / def.hp` (integer division, thousandths) times healed hp, paid by the unit's owner.
+  An under-construction target is allowed (only `hp < def.hp` is required, per contract).
+- 2026-12-29 — tasks 7.1/7.3 (client) — the closed `Placement::start(def)` signature has no receiver, so
+  it is the constructor `Placement::start(def) -> Self`; `update` sets `tile` and `valid = can_place`,
+  `cancel` clears `def`/`valid`. The ghost fill is the contract RGB at alpha 0.25 and the 2 px outline uses
+  the contract colours at alpha 0.45. The command grid is 3 rows × 5 columns with row 0 at the bottom
+  (11 buttons: hall Q, cottage W, granary E, sawpit R, quarry_post T, field Y, harbor U, barracks I,
+  outpost O, palisade P, timber_gate A) and adds `panel_applies`/`button_at` helpers so the parent can
+  stop a panel click from also starting a ground selection. `panel_applies` additionally requires
+  `hp > 0`.
+- 2026-12-29 — tasks 7.1–7.4 — client glue: `app_build.rs` holds placement input and the build demo
+  script (keeps `app.rs` under 400 lines); `main.rs` draws/handles the command panel at the end of the
+  frame after the world, suppresses panel clicks in selection input while the pointer is over a button,
+  and draws the ghost before the panel. Incomplete buildings draw atlas stage 0 (up to half done) or 1
+  (over half), complete ones stage 2; the top HUD gained `Pop <used>/<cap>`.
+- 2026-12-29 — tasks 7.1–7.4 — the `--demo build` script is followed literally. Its turn-60 `Train`
+  settler ×2 is rejected by the closed population contract: the complete hall provides only 5 pop while
+  the demo starts with 6 settlers, so the run reports `pop 6/5` and the hall queue stays 0; the cottage
+  is still under construction at tick 900, so it adds no pop before the run ends. The resulting summary
+  line is `demo build: buildings 3 complete 2 units 6 pop 6/5 queue 0`. This is intended closed-contract
+  behavior (7.4 blocks 7.3's training), not a bug; the queue and rally mechanics are covered headless by
+  `hf_sim/tests/production.rs`.

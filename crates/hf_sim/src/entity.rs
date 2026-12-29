@@ -3,7 +3,7 @@
 use hf_core::{DefId, EntityId, PlayerId, Pos, Resource, Tile};
 use serde::{Deserialize, Serialize};
 
-use crate::command::Stance;
+use crate::command::{Stance, Target};
 
 /// What a unit is currently doing.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,6 +11,17 @@ pub enum Order {
     Idle,
     Move { to: Pos },
     Gather { target: EntityId },
+    Build { site: EntityId },
+    Repair { site: EntityId },
+}
+
+/// One queued unit in a building's training queue.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueItem {
+    /// The unit definition to train.
+    pub def: DefId,
+    /// Ticks left on this item; only the front item counts down.
+    pub ticks_left: u32,
 }
 
 /// Live state of a resource node, animal, carcass or field.
@@ -32,18 +43,27 @@ pub struct ResourceState {
     pub decay_acc: i64,
 }
 
-/// Construction progress of a building.
+/// Construction progress, training queue and rally point of a building.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingState {
     /// Construction ticks still needed; 0 means finished.
     pub build_ticks_left: u32,
+    /// Builder-speed remainder accumulator (hundredths of a build tick).
+    pub build_acc: u16,
+    /// Queued units; the front item is the one currently training.
+    pub queue: Vec<QueueItem>,
+    /// Rally point (`SetRally`) applied to newly trained units.
+    pub rally: Option<Target>,
 }
 
 impl BuildingState {
-    /// A finished building.
+    /// A finished building with no queue and no rally point.
     pub fn complete() -> Self {
         Self {
             build_ticks_left: 0,
+            build_acc: 0,
+            queue: Vec::new(),
+            rally: None,
         }
     }
 
@@ -264,6 +284,7 @@ mod tests {
         assert_eq!(complete.build_ticks_left, 0);
         let in_progress = BuildingState {
             build_ticks_left: 35,
+            ..BuildingState::complete()
         };
         assert!(!in_progress.is_complete());
     }
@@ -279,6 +300,15 @@ mod tests {
         let bytes = postcard::to_allocvec(&order).expect("serialize gather order");
         let restored: Order = postcard::from_bytes(&bytes).expect("deserialize gather order");
         assert_eq!(restored, order);
+
+        for order in [
+            Order::Build { site: target },
+            Order::Repair { site: target },
+        ] {
+            let bytes = postcard::to_allocvec(&order).expect("serialize work order");
+            let restored: Order = postcard::from_bytes(&bytes).expect("deserialize work order");
+            assert_eq!(restored, order);
+        }
 
         for phase in [
             GatherPhase::ToNode,

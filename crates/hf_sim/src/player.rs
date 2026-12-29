@@ -12,6 +12,10 @@ pub struct Player {
     pub id: PlayerId,
     pub active: bool,
     pub resources: [i64; 4],
+    /// Current era; every player starts in Era I (Founding).
+    pub era: u8,
+    /// Maximum population allowed for this player.
+    pub pop_limit: u16,
 }
 
 impl Player {
@@ -24,6 +28,8 @@ impl Player {
             id,
             active: id.is_player(),
             resources: STARTING_RESOURCES,
+            era: 1,
+            pop_limit: 200,
         }
     }
 }

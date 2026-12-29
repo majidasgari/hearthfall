@@ -1,4 +1,4 @@
-//! Top HUD bar: stockpiles and gatherer counts per resource, plus idle units.
+//! Top HUD bar: stockpiles, gatherer counts, idle units and population.
 //!
 //! The bar occupies only the top 36 px so debug text drawn below it stays clear.
 
@@ -44,13 +44,15 @@ pub fn gatherer_counts(world: &World, player: PlayerId) -> [u16; 4] {
     counts
 }
 
-/// Draws the top HUD bar: stockpiles with gatherer counts, then idle units.
+/// Draws the top HUD bar: stockpiles with gatherer counts, idle units and population.
 ///
 /// `_sel` is reserved for selection-dependent HUD work in a later phase.
 pub fn draw_hud(world: &World, player: PlayerId, _sel: &Selection) {
     let stockpile = world.player(player).map_or([0; 4], |p| p.resources);
     let gatherers = gatherer_counts(world, player);
     let idle = idle_unit_count(world, player);
+    let used = world.pop_used(player);
+    let cap = world.pop_cap(player);
 
     draw_rectangle(0.0, 0.0, screen_width(), BAR_HEIGHT, BAR_COLOR);
 
@@ -60,7 +62,8 @@ pub fn draw_hud(world: &World, player: PlayerId, _sel: &Selection) {
         x = paint_text(&amount, x) + COUNT_GAP;
         x = paint_text(&gatherers[resource].to_string(), x) + GROUP_GAP;
     }
-    paint_text(&format!("Idle {idle}"), x);
+    x = paint_text(&format!("Idle {idle}"), x) + GROUP_GAP;
+    paint_text(&format!("Pop {used}/{cap}"), x);
 }
 
 /// Paints one white HUD text at `x` and returns the x coordinate just past it.

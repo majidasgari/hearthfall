@@ -4,11 +4,13 @@ use std::io::Write;
 
 use hf_client::app::{App, Demo};
 use hf_client::assets::load_atlas;
+use hf_client::placement;
 use hf_client::render::entities::draw_units;
 use hf_client::render::minimap::Minimap;
 use hf_client::render::objects;
 use hf_client::render::terrain;
 use hf_client::sheet;
+use hf_client::ui::command_panel;
 use hf_client::ui::hud;
 use macroquad::prelude::*;
 
@@ -191,7 +193,10 @@ async fn main() {
     let mut app = App::new(cli.demo);
     let minimap = Minimap::build(&app.map);
     let sprite_demo = cli.demo == Demo::Sprites;
-    let session_demo = matches!(cli.demo, Demo::Match | Demo::Pathing | Demo::Economy);
+    let session_demo = matches!(
+        cli.demo,
+        Demo::Match | Demo::Pathing | Demo::Economy | Demo::Build
+    );
 
     let sprite_sheet = if sprite_demo {
         Some(load_sprite_demo(&assets_dir).await)
@@ -256,6 +261,32 @@ async fn main() {
             minimap.draw(&app.camera, vp);
             if let Some(session) = app.session.as_ref() {
                 hud::draw_hud(session.world(), session.local_player(), &app.selection);
+                if let Some(def) = app.placement.def {
+                    placement::draw_ghost(
+                        session.world(),
+                        &session.world().data,
+                        def,
+                        app.placement.tile,
+                        app.placement.valid,
+                        &app.camera,
+                        vp,
+                    );
+                }
+            }
+            let chosen = app.session.as_ref().and_then(|session| {
+                command_panel::draw_and_input(
+                    session.world(),
+                    &session.world().data,
+                    session.local_player(),
+                    &app.selection,
+                    vp,
+                )
+            });
+            if screenshot.is_none()
+                && let Some(def) = chosen
+                && app.placement.def.is_none()
+            {
+                app.placement = placement::Placement::start(def);
             }
             let top = if app.session.is_some() { 36.0 } else { 0.0 };
             draw_debug_hud(&app, vp, top);

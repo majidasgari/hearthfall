@@ -49,7 +49,8 @@ pub fn draw_objects(world: &World, atlas: &Atlas, cam: &Camera, vp: (f32, f32)) 
             let Some(def) = world.data.building(entity.def) else {
                 continue;
             };
-            let key = format!("building/{}/{FINISHED_STAGE}/0", def.key);
+            let stage = building_stage(entity, def);
+            let key = format!("building/{}/{stage}/0", def.key);
             if atlas.frame(&key).is_none() {
                 continue;
             }
@@ -84,6 +85,23 @@ pub fn draw_objects(world: &World, atlas: &Atlas, cam: &Camera, vp: (f32, f32)) 
         } else {
             draw_node_marker(&draw.key, draw.sx, draw.sy, cam.zoom);
         }
+    }
+}
+
+/// Construction stage to draw: 0 or 1 while building, 2 when complete.
+fn building_stage(entity: &hf_sim::Entity, def: &hf_data::BuildingDef) -> u8 {
+    let Some(state) = entity.building.as_ref() else {
+        return FINISHED_STAGE;
+    };
+    if state.is_complete() {
+        return FINISHED_STAGE;
+    }
+    let total = def.build_ticks.max(1);
+    let done = total.saturating_sub(state.build_ticks_left);
+    if done.saturating_mul(2) <= total {
+        0
+    } else {
+        1
     }
 }
 

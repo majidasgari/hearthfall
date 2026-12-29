@@ -179,6 +179,8 @@ impl World {
         systems::movement::run(self);
         systems::gather::run(self, events);
         systems::herd::run(self, events);
+        systems::construct::run(self, events);
+        systems::production::run(self, events);
         self.tick = self.tick.wrapping_add(1);
     }
 
@@ -279,7 +281,7 @@ pub fn building_footprint(def: &BuildingDef, tile: Tile) -> (Tile, Tile) {
 
 /// Top-left tile of a building whose centre position is `pos`, or `None` when
 /// the position does not decode to a tile coordinate.
-fn building_origin(def: &BuildingDef, pos: Pos) -> Option<Tile> {
+pub(crate) fn building_origin(def: &BuildingDef, pos: Pos) -> Option<Tile> {
     let x = (i64::from(pos.x) - i64::from(def.w) * 500).div_euclid(1000);
     let y = (i64::from(pos.y) - i64::from(def.h) * 500).div_euclid(1000);
     Some(Tile {
