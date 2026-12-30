@@ -1,5 +1,5 @@
 ## Current task
-Phase 23 (M22 Finish, tasks 22.1–22.6) done
+Phase 24 (extra): skirmish start wiring done
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -127,6 +127,8 @@ Phase 23 (M22 Finish, tasks 22.1–22.6) done
 - 22.4 — packaging: `packaging/package.sh` stages `dist/hearthfall-linux/` (hearthfall, hf_server, gen_assets, sim_bench, replay_verify, ai_match, assets, docs, README, run.sh) and tars `dist/hearthfall-linux.tar.gz`; `packaging/package.ps1` stages `hearthfall-windows/` and zips it; `docs/RUNNING.md` covers build, host/join, LAN/direct connect, files, mods and packaging; mod overlay implemented in `hf_data::load_from_dir`/`load_default` over `mods/*/data` — hermes
 - 22.5 — `README.md` rewritten: features (eras, factions, maps, modes, multiplayer, editor, campaign), run/demo flags, controls/hotkeys, architecture, tests, history pointers, known limits (lockstep exposes full state) — hermes
 - 22.6 — optional matchmaking/ratings skipped and recorded in `docs/DECISIONS.md` (22.1–22.5 priority; relay remains direct/LAN only) — hermes
+
+- 24 — phase 24 extra skirmish start: `app_skirmish.rs` `App::from_skirmish` builds real mapgen map/world with `apply_settings`/`apply_mode`, factions, AI opponents and victory; setup rows use real map/size/mode/opponents/difficulty values; `--skirmish` headless entry prints the one-line summary; `tests/skirmish_start.rs` — hermes
 
 ## Blocked
 

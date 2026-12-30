@@ -1,8 +1,10 @@
 //! Headless tests for the setup screen: cyclic options, row values, layout and hit testing.
 
+use hf_ai::AiDifficulty;
 use hf_client::screens::common::Rect;
 use hf_client::screens::setup::{self, ROWS, SetupHit, SetupRow, SetupState};
 use hf_data::load_default;
+use hf_mapgen::{MAP_NAMES, SIZES};
 use hf_net::protocol::LobbySettings;
 
 fn data_factions() -> Vec<(String, String)> {
@@ -43,24 +45,57 @@ fn assert_disjoint(rects: &[Rect]) {
 #[test]
 fn setup_cycles() {
     let state = SetupState::default();
-    assert_eq!((state.opponents, state.ai_difficulty), (1, 0));
-    assert_eq!(state.settings, LobbySettings::default());
+    assert_eq!(state.opponents, 1);
+    assert_eq!(state.ai_difficulty, "easy");
+    assert_eq!(setup::difficulty_key(&state), "easy");
+    let expected_settings = LobbySettings {
+        map: "open_plains".to_owned(),
+        map_size: 144,
+        mode: "skirmish".to_owned(),
+        ..LobbySettings::default()
+    };
+    assert_eq!(state.settings, expected_settings);
+    assert_eq!(state.settings.map, MAP_NAMES[0]);
+    assert!(MAP_NAMES.contains(&state.settings.map.as_str()));
+    assert!(SIZES.contains(&state.settings.map_size));
 
-    assert_eq!(setup::next_map("default"), "open_grass");
-    assert_eq!(setup::next_map("open_grass"), "default");
-    let mut size = 48;
-    for expected in [64_u16, 96, 48] {
-        size = setup::next_map_size(size);
-        assert_eq!(size, expected);
+    assert_eq!(setup::next_map("not_a_map"), MAP_NAMES[0]);
+    let mut map = MAP_NAMES[0];
+    for index in 1..=MAP_NAMES.len() {
+        map = setup::next_map(map);
+        assert_eq!(map, MAP_NAMES[index % MAP_NAMES.len()]);
+        assert!(MAP_NAMES.contains(&map));
     }
+    assert_eq!(setup::next_map("default"), MAP_NAMES[0]);
+
+    let mut size = 999;
+    assert_eq!(setup::next_map_size(size), 144);
+    assert!(SIZES.contains(&setup::next_map_size(size)));
+    size = 144;
+    for index in 1..=SIZES.len() {
+        size = setup::next_map_size(size);
+        assert_eq!(size, SIZES[(1 + index) % SIZES.len()]);
+        assert!(SIZES.contains(&size));
+    }
+    assert_eq!(setup::next_map_size(48), 144);
+
     assert_eq!(setup::next_start_era(2), 3);
     assert_eq!(setup::next_start_era(3), 1);
     assert_eq!(setup::next_start_era(0), 1);
     for (start, end, expected) in [(1, 1, 2), (1, 4, 1), (3, 4, 3), (2, 1, 2), (1, 3, 4)] {
         assert_eq!(setup::next_end_era(start, end), expected);
     }
-    assert_eq!(setup::next_mode("standard"), "deathmatch");
-    assert_eq!(setup::next_mode("deathmatch"), "standard");
+
+    let modes = ["skirmish", "abundance", "head_start", "nomad", "crown"];
+    assert_eq!(setup::next_mode("standard"), modes[0]);
+    let mut mode = setup::next_mode("unknown");
+    assert_eq!(mode, modes[0]);
+    for index in 1..=modes.len() {
+        mode = setup::next_mode(mode);
+        assert_eq!(mode, modes[index % modes.len()]);
+        assert!(modes.contains(&mode));
+    }
+
     let mut population = 50;
     for expected in [100_u16, 200, 300, 50] {
         population = setup::next_population(population);
@@ -71,20 +106,49 @@ fn setup_cycles() {
         speed = setup::next_speed(speed);
         assert_eq!(speed, expected);
     }
+
     let mut opponents = 1;
-    for expected in [2_u8, 3, 4, 5, 6, 7, 1] {
+    for expected in [2_u8, 3, 4, 5, 6, 7, 0, 1] {
         opponents = setup::next_opponents(opponents);
         assert_eq!(opponents, expected);
     }
     assert_eq!(setup::next_opponents(0), 1);
-    let mut difficulty = 0;
-    for expected in [1_u8, 2, 0] {
+    assert_eq!(setup::next_opponents(8), 0);
+
+    let difficulties: Vec<&str> = AiDifficulty::ALL.iter().map(|d| d.key()).collect();
+    assert_eq!(
+        difficulties,
+        ["novice", "easy", "standard", "hard", "brutal"]
+    );
+    for (key, expected) in [
+        ("novice", "easy"),
+        ("easy", "standard"),
+        ("standard", "hard"),
+        ("hard", "brutal"),
+        ("brutal", "novice"),
+    ] {
+        let next = setup::next_difficulty(key);
+        assert_eq!(next, expected);
+        let parsed = AiDifficulty::from_key(next).expect("valid difficulty key");
+        assert_eq!(parsed.key(), next);
+    }
+    assert_eq!(setup::next_difficulty("not_a_difficulty"), "standard");
+    let mut difficulty = "easy";
+    for expected in ["standard", "hard", "brutal", "novice", "easy"] {
         difficulty = setup::next_difficulty(difficulty);
         assert_eq!(difficulty, expected);
+        assert!(AiDifficulty::from_key(difficulty).is_some());
     }
-    assert_eq!(setup::difficulty_label(0), "Easy");
-    assert_eq!(setup::difficulty_label(1), "Normal");
-    assert_eq!(setup::difficulty_label(2), "Hard");
+    for (key, label) in [
+        ("novice", "Novice"),
+        ("easy", "Easy"),
+        ("standard", "Standard"),
+        ("hard", "Hard"),
+        ("brutal", "Brutal"),
+        ("unknown", "Easy"),
+    ] {
+        assert_eq!(setup::difficulty_label(key), label);
+    }
 }
 
 #[test]
@@ -143,12 +207,14 @@ fn setup_apply_row_and_values() {
     for row in ROWS {
         setup::apply_row(&mut state, row);
     }
-    assert_eq!(state.settings.map, "open_grass");
-    assert_eq!(state.settings.map_size, 96);
-    assert_eq!(state.settings.mode, "deathmatch");
+    assert_eq!(state.settings.map, "deepwood");
+    assert_eq!(state.settings.map_size, 168);
+    assert_eq!(state.settings.mode, "abundance");
     assert_eq!(state.settings.population, 300);
     assert_eq!(state.settings.speed_permille, 1500);
-    assert_eq!((state.opponents, state.ai_difficulty), (2, 1));
+    assert_eq!(state.opponents, 2);
+    assert_eq!(state.ai_difficulty, "standard");
+    assert!(AiDifficulty::from_key(&state.ai_difficulty).is_some());
     assert_eq!(
         state.faction,
         expected_factions[1 % expected_factions.len()].0
@@ -167,11 +233,11 @@ fn setup_apply_row_and_values() {
 
     let defaults = SetupState::default();
     let expected = [
-        (SetupRow::Map, "default"),
-        (SetupRow::MapSize, "64 x 64"),
+        (SetupRow::Map, "open_plains"),
+        (SetupRow::MapSize, "144 x 144"),
         (SetupRow::StartEra, "Era 1"),
         (SetupRow::EndEra, "Era 4"),
-        (SetupRow::Mode, "standard"),
+        (SetupRow::Mode, "skirmish"),
         (SetupRow::Population, "200"),
         (SetupRow::Speed, "100%"),
         (SetupRow::Opponents, "1"),

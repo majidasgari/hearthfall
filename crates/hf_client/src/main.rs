@@ -34,6 +34,7 @@ fn main() {
         Some(Headless::Connect(addr)) => {
             std::process::exit(hf_client::net_smoke::run_net_connect(&addr));
         }
+        Some(Headless::Skirmish) => std::process::exit(hf_client::cli::run_skirmish(&cli)),
         None => {}
     }
     macroquad::Window::from_config(window_conf(cli.width, cli.height), amain(cli));
@@ -42,6 +43,7 @@ fn main() {
 async fn amain(cli: Cli) {
     let assets_dir = resolve_assets_dir(cli.assets.as_deref());
     let mut frontend = Frontend::new();
+    frontend.set_seed_override(cli.seed_given.then_some(cli.map_seed));
     if cli.demo_given && cli.demo == Demo::Options {
         frontend.open_options();
     }

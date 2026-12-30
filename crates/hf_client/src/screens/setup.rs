@@ -1,7 +1,8 @@
-//! Skirmish setup screen: every row cycles through a fixed set of values on click,
-//! and the Start / Back buttons return to the caller. Layout, hit testing and the
-//! cycle functions are pure so they can be covered by headless tests.
+//! Skirmish setup screen: rows cycle real map, mode, size and AI values on click,
+//! and Start / Back return to the caller. Pure layout, hit testing and cycle
+//! functions keep the screen headless-testable.
 
+use hf_ai::AiDifficulty;
 use hf_net::protocol::LobbySettings;
 use macroquad::prelude::{Color, MouseButton, draw_text, is_mouse_button_pressed, mouse_position};
 
@@ -60,10 +61,10 @@ pub struct FactionChoice {
 pub struct SetupState {
     /// Settings used once Start is pressed.
     pub settings: LobbySettings,
-    /// Number of AI opponents, 1..=7.
+    /// Number of AI opponents, 0..=7.
     pub opponents: u8,
-    /// AI difficulty placeholder, 0..=2 (Easy, Normal, Hard).
-    pub ai_difficulty: u8,
+    /// An [`AiDifficulty::key`] accepted by [`AiDifficulty::from_key`].
+    pub ai_difficulty: String,
     /// Factions in data order.
     pub factions: Vec<FactionChoice>,
     /// Selected faction key from [`Self::factions`].
@@ -86,10 +87,16 @@ impl SetupState {
     }
 
     fn empty() -> Self {
+        let settings = LobbySettings {
+            map: "open_plains".to_owned(),
+            map_size: 144,
+            mode: "skirmish".to_owned(),
+            ..LobbySettings::default()
+        };
         Self {
-            settings: LobbySettings::default(),
+            settings,
             opponents: 1,
-            ai_difficulty: 0,
+            ai_difficulty: "easy".to_owned(),
             factions: Vec::new(),
             faction: String::new(),
         }
@@ -130,7 +137,6 @@ pub enum SetupHit {
     Back,
 }
 
-/// Lays the setup screen out for viewport `vp`.
 pub fn setup_layout(vp: (f32, f32)) -> SetupLayout {
     let margin = 48.0;
     let width = (vp.0 - 2.0 * margin).clamp(420.0, 760.0);
@@ -151,7 +157,6 @@ pub fn setup_layout(vp: (f32, f32)) -> SetupLayout {
     }
 }
 
-/// Maps a click point to the setup control under it.
 pub fn hit_test(layout: &SetupLayout, point: (f32, f32)) -> SetupHit {
     for (index, rect) in layout.rows.iter().enumerate() {
         if point_in_rect(*rect, point) {
@@ -197,12 +202,11 @@ pub fn row_value(state: &SetupState, row: SetupRow) -> String {
         SetupRow::Population => state.settings.population.to_string(),
         SetupRow::Speed => format!("{}%", state.settings.speed_permille / 10),
         SetupRow::Opponents => state.opponents.to_string(),
-        SetupRow::Difficulty => difficulty_label(state.ai_difficulty).to_owned(),
+        SetupRow::Difficulty => difficulty_label(&state.ai_difficulty).to_owned(),
         SetupRow::Faction => faction_name(state).to_owned(),
     }
 }
 
-/// Display name of `state`'s selected faction, falling back to the first data faction.
 pub fn faction_name(state: &SetupState) -> &str {
     let first = state.factions.first();
     let index = state.factions.iter().position(|c| c.key == state.faction);
@@ -210,7 +214,6 @@ pub fn faction_name(state: &SetupState) -> &str {
     choice.map_or("", |c| c.name.as_str())
 }
 
-/// Next faction key after `state.faction` in data order, wrapping after the last one.
 pub fn next_faction(state: &SetupState) -> String {
     let len = state.factions.len();
     let current = state.factions.iter().position(|c| c.key == state.faction);
@@ -221,37 +224,39 @@ pub fn next_faction(state: &SetupState) -> String {
     }
 }
 
-/// Name of an AI difficulty placeholder (0 = Easy, 1 = Normal, 2 = Hard).
-pub fn difficulty_label(difficulty: u8) -> &'static str {
-    match difficulty {
-        0 => "Easy",
-        1 => "Normal",
-        _ => "Hard",
+/// Selected AI difficulty key, ready for [`AiDifficulty::from_key`].
+pub fn difficulty_key(state: &SetupState) -> &str {
+    &state.ai_difficulty
+}
+/// Display label for an [`AiDifficulty`] key; unknown keys read as `"Easy"`.
+pub fn difficulty_label(difficulty: &str) -> &'static str {
+    match AiDifficulty::from_key(difficulty) {
+        Some(AiDifficulty::Novice) => "Novice",
+        Some(AiDifficulty::Easy) | None => "Easy",
+        Some(AiDifficulty::Standard) => "Standard",
+        Some(AiDifficulty::Hard) => "Hard",
+        Some(AiDifficulty::Brutal) => "Brutal",
     }
 }
-
-/// Next map name in the placeholder cycle.
+/// Next map name in [`hf_mapgen::MAP_NAMES`]; unknown names start at the first.
 pub fn next_map(map: &str) -> &'static str {
-    if map == "default" {
-        "open_grass"
-    } else {
-        "default"
-    }
+    let names = hf_mapgen::MAP_NAMES;
+    names[names
+        .iter()
+        .position(|n| *n == map)
+        .map_or(0, |i| (i + 1) % names.len())]
 }
-
-/// Next map edge length in tiles (48, 64, 96).
+/// Next map edge length in [`hf_mapgen::SIZES`]; unknown sizes start at 144.
 pub fn next_map_size(size: u16) -> u16 {
-    match size {
-        48 => 64,
-        64 => 96,
-        _ => 48,
-    }
+    let sizes = hf_mapgen::SIZES;
+    sizes[sizes
+        .iter()
+        .position(|s| *s == size)
+        .map_or(1, |i| (i + 1) % sizes.len())]
 }
-/// Next starting era (1, 2, 3).
 pub fn next_start_era(era: u8) -> u8 {
     if (1..=2).contains(&era) { era + 1 } else { 1 }
 }
-/// Next ending era in `start_era..=4`.
 pub fn next_end_era(start_era: u8, end_era: u8) -> u8 {
     let start = start_era.clamp(1, 4);
     if (1..=4).contains(&end_era) && end_era >= start && end_era < 4 {
@@ -260,15 +265,14 @@ pub fn next_end_era(start_era: u8, end_era: u8) -> u8 {
         start
     }
 }
-/// Next mode name in the placeholder cycle.
+/// Next real game mode key; unknown modes start at `"skirmish"`.
 pub fn next_mode(mode: &str) -> &'static str {
-    if mode == "standard" {
-        "deathmatch"
-    } else {
-        "standard"
-    }
+    const MODES: [&str; 5] = ["skirmish", "abundance", "head_start", "nomad", "crown"];
+    MODES[MODES
+        .iter()
+        .position(|m| *m == mode)
+        .map_or(0, |i| (i + 1) % MODES.len())]
 }
-/// Next population cap (50, 100, 200, 300).
 pub fn next_population(population: u16) -> u16 {
     match population {
         50 => 100,
@@ -277,7 +281,6 @@ pub fn next_population(population: u16) -> u16 {
         _ => 50,
     }
 }
-/// Next game speed in permille (500, 750, 1000, 1500).
 pub fn next_speed(speed_permille: u32) -> u32 {
     match speed_permille {
         500 => 750,
@@ -287,21 +290,16 @@ pub fn next_speed(speed_permille: u32) -> u32 {
     }
 }
 
-/// Next opponent count (1..=7, wrapping).
 pub fn next_opponents(opponents: u8) -> u8 {
-    if (1..=6).contains(&opponents) {
-        opponents + 1
-    } else {
-        1
-    }
+    if opponents < 7 { opponents + 1 } else { 0 }
+}
+pub fn next_difficulty(key: &str) -> &'static str {
+    let all = AiDifficulty::ALL;
+    let current = AiDifficulty::from_key(key).unwrap_or(AiDifficulty::Easy);
+    let index = all.iter().position(|d| *d == current).unwrap_or(1);
+    all[(index + 1) % all.len()].key()
 }
 
-/// Next AI difficulty placeholder (0..=2, wrapping).
-pub fn next_difficulty(difficulty: u8) -> u8 {
-    if difficulty < 2 { difficulty + 1 } else { 0 }
-}
-
-/// Advances the field of `row` to its next value.
 pub fn apply_row(state: &mut SetupState, row: SetupRow) {
     match row {
         SetupRow::Map => state.settings.map = next_map(&state.settings.map).to_owned(),
@@ -321,12 +319,13 @@ pub fn apply_row(state: &mut SetupState, row: SetupRow) {
             state.settings.speed_permille = next_speed(state.settings.speed_permille);
         }
         SetupRow::Opponents => state.opponents = next_opponents(state.opponents),
-        SetupRow::Difficulty => state.ai_difficulty = next_difficulty(state.ai_difficulty),
+        SetupRow::Difficulty => {
+            state.ai_difficulty = next_difficulty(&state.ai_difficulty).to_owned()
+        }
         SetupRow::Faction => state.faction = next_faction(state),
     }
 }
 
-/// Draws the setup screen and handles input, returning the action for the frontend.
 pub fn draw_and_input(state: &mut SetupState, vp: (f32, f32)) -> SetupAction {
     let layout = setup_layout(vp);
     let mouse = mouse_position();

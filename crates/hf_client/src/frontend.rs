@@ -14,7 +14,7 @@ use hf_net::server::{ServerHandle, start_server};
 use hf_net::session::NetSession;
 use macroquad::prelude::{Color, KeyCode, draw_text, is_key_pressed};
 
-use crate::app::{App, Demo};
+use crate::app::App;
 use crate::net_play::{NET_INPUT_DELAY, data_hash_or_zero};
 use crate::screens::{load, lobby, menu, options, setup};
 use crate::settings::Settings;
@@ -64,6 +64,7 @@ pub struct Frontend {
     chat_input: String,
     chat_focused: bool,
     start_seed: Option<u64>,
+    seed_override: Option<u64>,
     load: Option<load::LoadState>,
     launch: Option<Launch>,
 }
@@ -95,6 +96,7 @@ impl Frontend {
             chat_input: String::new(),
             chat_focused: false,
             start_seed: None,
+            seed_override: None,
             load: None,
             launch: None,
         }
@@ -103,6 +105,11 @@ impl Frontend {
     /// Opens the Options screen directly (`--demo options`).
     pub fn open_options(&mut self) {
         self.screen = Screen::Options;
+    }
+
+    /// Overrides the skirmish start seed (`--seed N`).
+    pub fn set_seed_override(&mut self, seed: Option<u64>) {
+        self.seed_override = seed;
     }
 
     /// Takes a pending top-level screen request from the menu.
@@ -201,8 +208,10 @@ impl Frontend {
     fn setup_frame(&mut self, vp: (f32, f32)) -> Option<App> {
         match setup::draw_and_input(&mut self.setup, vp) {
             setup::SetupAction::Start => {
-                let mut app = App::new(Demo::Match);
-                app.clock.speed_permille = self.setup.settings.speed_permille.clamp(250, 4000);
+                let seed = self
+                    .seed_override
+                    .unwrap_or_else(|| (macroquad::time::get_time() * 1_000_000_000.0) as u64);
+                let mut app = App::from_skirmish(&self.setup, seed)?;
                 self.apply_settings(&mut app);
                 Some(app)
             }

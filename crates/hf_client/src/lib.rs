@@ -19,6 +19,7 @@ pub mod app_qol;
 pub mod app_scenario;
 mod app_select;
 mod app_siege;
+pub mod app_skirmish;
 mod app_summary;
 mod app_support;
 mod app_tech;
