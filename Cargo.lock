@@ -240,6 +240,7 @@ dependencies = [
  "hf_data",
  "hf_sim",
  "serde",
+ "toml",
 ]
 
 [[package]]
@@ -317,8 +318,11 @@ dependencies = [
 name = "hf_tools"
 version = "0.1.0"
 dependencies = [
+ "hf_ai",
  "hf_core",
  "hf_data",
+ "hf_mapgen",
+ "hf_sim",
  "macroquad",
  "serde",
  "toml",

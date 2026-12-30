@@ -317,7 +317,8 @@ fn deliver(world: &mut World, id: EntityId, context: &Context, node_pos: Pos) {
     };
     if dist_sq <= DROP_REACH_SQ {
         if let Some(player) = world.players.get_mut(context.owner.index()) {
-            player.resources[res.index()] += carrying;
+            let bonus = i64::from(player.harvest_bonus_permille);
+            player.resources[res.index()] += carrying * bonus / 1000;
         }
         set_destination(world, id, node_pos, true);
         if let Some(gather) = unit_mut(world, id).and_then(|unit| unit.gather.as_mut()) {

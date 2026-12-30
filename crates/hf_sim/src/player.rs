@@ -31,6 +31,13 @@ pub struct Player {
     pub relics: u8,
     /// True after the faction's free first Abbey technology was used (task 15.1).
     pub free_abbey_tech_used: bool,
+    /// Gathering drop multiplier in permille (1000 = normal, Brutal AI = 1200).
+    #[serde(default = "default_harvest_bonus_permille")]
+    pub harvest_bonus_permille: u32,
+}
+
+fn default_harvest_bonus_permille() -> u32 {
+    1000
 }
 
 impl Player {
@@ -51,6 +58,7 @@ impl Player {
             vision: Vec::new(),
             relics: 0,
             free_abbey_tech_used: false,
+            harvest_bonus_permille: 1000,
         }
     }
 }

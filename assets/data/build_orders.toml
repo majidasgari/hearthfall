@@ -1,0 +1,79 @@
+# Hearthfall AI build orders (SPEC section 7 / M17).
+#
+# Each [[plan]] picks a difficulty ("novice", "easy", "standard", "hard",
+# "brutal", or "any"). `settler_target` caps settler training (default 20);
+# each step runs when the previous step is done and the player has `at` settlers.
+
+[[plan]]
+id = "novice_turtle"
+difficulty = "novice"
+settler_target = 10
+steps = [
+  { build = "cottage", at = 2 },
+  { build = "granary", at = 3 },
+  { build = "field", at = 4 },
+  { build = "barracks", at = 6 },
+  { research = "era_2", at = 10 },
+]
+
+[[plan]]
+id = "easy_expand"
+difficulty = "easy"
+settler_target = 10
+steps = [
+  { build = "cottage", at = 2 },
+  { build = "granary", at = 3 },
+  { build = "field", at = 4 },
+  { build = "barracks", at = 5 },
+  { research = "era_2", at = 7 },
+  { build = "archery_yard", at = 9 },
+]
+
+# standard_fast_iii keeps the closed-contract steps and thresholds. The only
+# deviation is moving the era_2 research step ahead of archery_yard (archery_yard
+# and stables are Era II in data), keeping its at = 12 threshold.
+[[plan]]
+id = "standard_fast_iii"
+difficulty = "standard"
+steps = [
+  { build = "cottage", at = 2 },
+  { build = "granary", at = 3 },
+  { build = "sawpit", at = 4 },
+  { build = "barracks", at = 5 },
+  { research = "era_2", at = 12 },
+  { build = "archery_yard", at = 8 },
+  { build = "stables", at = 10 },
+  { build = "forge", at = 14 },
+  { build = "market", at = 16 },
+  { research = "era_3", at = 20 },
+]
+
+[[plan]]
+id = "hard_pressure"
+difficulty = "hard"
+settler_target = 14
+steps = [
+  { build = "cottage", at = 2 },
+  { build = "barracks", at = 3 },
+  { build = "granary", at = 4 },
+  { research = "era_2", at = 5 },
+  { build = "field", at = 6 },
+  { build = "archery_yard", at = 7 },
+  { build = "stables", at = 9 },
+  { research = "era_3", at = 11 },
+]
+
+[[plan]]
+id = "brutal_rush"
+difficulty = "brutal"
+settler_target = 16
+steps = [
+  { build = "cottage", at = 2 },
+  { build = "barracks", at = 3 },
+  { build = "granary", at = 4 },
+  { research = "era_2", at = 5 },
+  { build = "field", at = 6 },
+  { build = "archery_yard", at = 6 },
+  { build = "stables", at = 8 },
+  { research = "era_3", at = 10 },
+]
