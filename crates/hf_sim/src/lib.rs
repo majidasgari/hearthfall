@@ -21,6 +21,7 @@ mod mods_cost;
 mod order_flow;
 pub mod path;
 pub mod player;
+pub mod scenario;
 pub mod store;
 pub mod systems;
 pub mod world;
@@ -29,6 +30,7 @@ mod world_combat;
 mod world_default;
 mod world_faction;
 mod world_relic;
+mod world_spawn;
 mod world_vision;
 
 pub use apply::apply_command;

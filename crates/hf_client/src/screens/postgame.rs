@@ -162,9 +162,24 @@ impl PostGameData {
     }
 }
 
+/// Screen rectangle of the post-game back button.
+pub fn back_rect(vp: (f32, f32)) -> (f32, f32, f32, f32) {
+    let button_w = 200.0_f32.min((vp.0 - 26.0).max(40.0));
+    let button_h = 44.0;
+    let table_end = TOP_MARGIN + ROW_HEIGHT * (PLAYERS as f32 + 1.0);
+    let buttons_y = (vp.1 - 30.0 - button_h).max(table_end + 10.0);
+    let back_x = (vp.0 - 30.0 - button_w).max(10.0);
+    (back_x, buttons_y, button_w, button_h)
+}
+
 /// Draws the post-game screen: winner banner, score table, timeline graph and the
 /// two placeholder buttons. `hover` highlights the button under the pointer.
 pub fn draw(data: &PostGameData, hover: Option<(f32, f32)>) {
+    draw_labeled(data, hover, "Back to menu");
+}
+
+/// Same as [`draw`] with a custom caption for the primary back button.
+pub fn draw_labeled(data: &PostGameData, hover: Option<(f32, f32)>, back_label: &str) {
     let width = screen_width();
     let height = screen_height();
     fill_rect((0.0, 0.0, width, height), BACKGROUND);
@@ -232,7 +247,7 @@ pub fn draw(data: &PostGameData, hover: Option<(f32, f32)>) {
     );
     draw_button(
         (back_x, buttons_y, button_w, button_h),
-        "Back to menu",
+        back_label,
         mouse,
         ButtonKind::Primary,
     );

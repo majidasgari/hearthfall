@@ -130,6 +130,8 @@ pub struct App {
     pub replay_saved: bool,
     /// Status line under the pause buttons (last save result).
     pub pause_message: Option<String>,
+    /// Recent scenario trigger messages shown over the HUD (phase 22).
+    pub messages: Vec<String>,
 }
 
 impl App {
@@ -288,6 +290,7 @@ impl App {
             replay_checksums: Vec::new(),
             replay_saved: false,
             pause_message: None,
+            messages: Vec::new(),
         };
         if demo == Demo::Replay {
             app.replay_ui = Some(crate::screens::replays::ReplayBrowserState::new(

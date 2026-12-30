@@ -1,0 +1,314 @@
+id = "m2_embers_at_dusk"
+name = "Embers at Dusk"
+briefing = "The first harvest is barely stored when watchfires appear on the ridge. Korvash raiders have pitched a camp in the eastern hills and are sending warbands down toward your granaries. Hold the hall through their dusk raids, then march east and burn the raiders' camp to end the threat."
+size = 64
+seed = 23
+
+[[player]]
+slot = 0
+name = "You"
+faction = "aldermere"
+team = 0
+ai = ""
+
+[[player]]
+slot = 1
+name = "Korvash Raiders"
+faction = "korvash"
+team = 1
+ai = "easy"
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 0
+tile = [10, 10]
+
+[[object]]
+kind = "building"
+def = "barracks"
+player = 0
+tile = [16, 11]
+
+[[object]]
+kind = "building"
+def = "granary"
+player = 0
+tile = [15, 15]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [10, 15]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [11, 15]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [12, 15]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [13, 15]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 0
+tile = [15, 18]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 0
+tile = [16, 18]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 0
+tile = [17, 18]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [14, 19]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [15, 19]
+
+[[object]]
+kind = "unit"
+def = "outrider"
+player = 0
+tile = [18, 17]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [8, 16]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [8, 17]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [7, 16]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [5, 10]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [5, 11]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [6, 10]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [4, 12]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [6, 12]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [6, 7]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [7, 7]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [16, 7]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [17, 7]
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 1
+tile = [46, 46]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [44, 44]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [45, 44]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [44, 45]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 1
+tile = [43, 46]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 1
+tile = [43, 47]
+
+[[object]]
+kind = "unit"
+def = "outrider"
+player = 1
+tile = [42, 42]
+
+[[object]]
+kind = "unit"
+def = "outrider"
+player = 1
+tile = [43, 42]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 2
+
+[[trigger.effect]]
+kind = "message"
+text = "Korvash raiders are camped in the eastern hills. Train defenders at the Barracks and keep them near the Hall."
+
+[[trigger.effect]]
+kind = "move_camera"
+tile = [46, 46]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 40
+
+[[trigger.effect]]
+kind = "message"
+text = "Look to the ridge — a raider warband is moving on your settlement!"
+
+[[trigger.effect]]
+kind = "spawn"
+def = "levy"
+player = 1
+tile = [30, 20]
+count = 4
+
+[[trigger.effect]]
+kind = "spawn"
+def = "outrider"
+player = 1
+tile = [31, 18]
+count = 1
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 80
+
+[[trigger.effect]]
+kind = "message"
+text = "A second Korvash warband is descending from the hills. Hold the line!"
+
+[[trigger.effect]]
+kind = "spawn"
+def = "levy"
+player = 1
+tile = [22, 24]
+count = 5
+
+[[trigger.effect]]
+kind = "spawn"
+def = "bowman"
+player = 1
+tile = [24, 22]
+count = 2
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "object_destroyed"
+def = "hall"
+player = 1
+
+[[trigger.effect]]
+kind = "message"
+text = "The raiders' camp is burning. The eastern hills are quiet again."
+
+[[trigger.effect]]
+kind = "win"
+player = 0
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "object_destroyed"
+def = "hall"
+player = 0
+
+[[trigger.effect]]
+kind = "message"
+text = "The Hall has fallen. With no hearth left to defend, the settlement is lost."
+
+[[trigger.effect]]
+kind = "lose"
+player = 0

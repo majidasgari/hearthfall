@@ -103,7 +103,10 @@ pub fn sound_for_event(ev: &SimEvent) -> Option<&'static str> {
         SimEvent::Converted { .. } | SimEvent::Tribute { .. } => None,
         SimEvent::Deposited { .. } => Some("drop_off"),
         SimEvent::Victory { .. } => Some("fanfare"),
-        SimEvent::Eliminated { .. } => None,
+        SimEvent::Eliminated { .. }
+        | SimEvent::Message { .. }
+        | SimEvent::TriggerFired { .. }
+        | SimEvent::MoveCamera { .. } => None,
     }
 }
 

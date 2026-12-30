@@ -1,0 +1,653 @@
+id = "m5_the_last_keep"
+name = "The Last Keep"
+briefing = "Durnholt's warlord has walled himself inside a stone keep in the northern crags, and his shieldbreakers are marching south to break Aldermere for good. Muster your army, bring down the walls, and destroy the keep before his counterattacks wear you down. Should the siege drag on, your masons can raise and complete the Great Monument to rally the whole valley and win the war outright."
+size = 64
+seed = 53
+
+[[player]]
+slot = 0
+name = "You"
+faction = "aldermere"
+team = 0
+ai = ""
+
+[[player]]
+slot = 1
+name = "Durnholt Hold"
+faction = "durnholt"
+team = 1
+ai = "hard"
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 0
+tile = [6, 6]
+
+[[object]]
+kind = "building"
+def = "barracks"
+player = 0
+tile = [12, 7]
+
+[[object]]
+kind = "building"
+def = "archery_yard"
+player = 0
+tile = [15, 7]
+
+[[object]]
+kind = "building"
+def = "forge"
+player = 0
+tile = [12, 12]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [6, 12]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [7, 12]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [8, 12]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [9, 12]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 0
+tile = [11, 16]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 0
+tile = [12, 16]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 0
+tile = [13, 16]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 0
+tile = [14, 16]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [9, 17]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [10, 17]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [11, 17]
+
+[[object]]
+kind = "unit"
+def = "ram"
+player = 0
+tile = [15, 17]
+
+[[object]]
+kind = "unit"
+def = "ram"
+player = 0
+tile = [16, 17]
+
+[[object]]
+kind = "unit"
+def = "boulder_engine"
+player = 0
+tile = [13, 18]
+
+[[object]]
+kind = "unit"
+def = "outrider"
+player = 0
+tile = [16, 14]
+
+[[object]]
+kind = "unit"
+def = "outrider"
+player = 0
+tile = [17, 14]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [4, 12]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [4, 13]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [5, 13]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [2, 6]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [2, 7]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [2, 8]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [3, 6]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [3, 7]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [4, 3]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [5, 3]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [16, 3]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [17, 3]
+
+[[object]]
+kind = "building"
+def = "keep"
+player = 1
+tile = [50, 50]
+
+[[object]]
+kind = "building"
+def = "watchtower"
+player = 1
+tile = [48, 48]
+
+[[object]]
+kind = "building"
+def = "watchtower"
+player = 1
+tile = [55, 48]
+
+[[object]]
+kind = "building"
+def = "watchtower"
+player = 1
+tile = [48, 55]
+
+[[object]]
+kind = "building"
+def = "watchtower"
+player = 1
+tile = [55, 55]
+
+[[object]]
+kind = "building"
+def = "stone_gate"
+player = 1
+tile = [46, 49]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 47]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 48]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 53]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 54]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 55]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 56]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [46, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 47]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 48]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 49]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 50]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 51]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 52]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 53]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 54]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 55]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 56]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [57, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [47, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [47, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [48, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [48, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [49, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [49, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [50, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [50, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [51, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [51, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [52, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [52, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [53, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [53, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [54, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [54, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [55, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [55, 57]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [56, 46]
+
+[[object]]
+kind = "building"
+def = "stone_wall"
+player = 1
+tile = [56, 57]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 1
+tile = [48, 51]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 1
+tile = [48, 52]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 1
+tile = [49, 51]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [44, 47]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [44, 48]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [45, 48]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [44, 49]
+
+[[object]]
+kind = "unit"
+def = "shieldbreaker"
+player = 1
+tile = [43, 52]
+
+[[object]]
+kind = "unit"
+def = "shieldbreaker"
+player = 1
+tile = [44, 52]
+
+[[object]]
+kind = "unit"
+def = "shieldbreaker"
+player = 1
+tile = [43, 53]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 1
+tile = [43, 46]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 1
+tile = [42, 47]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 1
+tile = [42, 48]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 3
+
+[[trigger.effect]]
+kind = "message"
+text = "The Durnholt keep blocks the pass. Break the stone walls with rams and engines, then level the keep."
+
+[[trigger.effect]]
+kind = "move_camera"
+tile = [50, 50]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 90
+
+[[trigger.effect]]
+kind = "message"
+text = "Durnholt's shieldbreakers are sallying out of the gate. Turn your army to meet them!"
+
+[[trigger.effect]]
+kind = "spawn"
+def = "levy"
+player = 1
+tile = [40, 40]
+count = 5
+
+[[trigger.effect]]
+kind = "spawn"
+def = "bowman"
+player = 1
+tile = [40, 42]
+count = 2
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "object_destroyed"
+def = "keep"
+player = 1
+
+[[trigger.effect]]
+kind = "message"
+text = "The keep has fallen! Durnholt's warlord surrenders, and the northern crags are free."
+
+[[trigger.effect]]
+kind = "win"
+player = 0
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "building_complete"
+def = "great_monument"
+player = 0
+
+[[trigger.effect]]
+kind = "message"
+text = "Your masons have raised the Great Monument. With the valley united behind it, Aldermere wins the war."
+
+[[trigger.effect]]
+kind = "win"
+player = 0
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "object_destroyed"
+def = "hall"
+player = 0
+
+[[trigger.effect]]
+kind = "message"
+text = "The Aldermere Hall has been destroyed. The army scatters and the campaign is lost."
+
+[[trigger.effect]]
+kind = "lose"
+player = 0

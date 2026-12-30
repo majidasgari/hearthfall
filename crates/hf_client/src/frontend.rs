@@ -21,6 +21,13 @@ use crate::screens::{load, lobby, menu, options, setup};
 /// Number of chat lines kept in memory (the lobby draws the last 8).
 const MAX_CHAT_LINES: usize = 200;
 
+/// A top-level screen the menu asks the main loop to open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Launch {
+    Editor,
+    Campaign,
+}
+
 /// Which frontend screen is showing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -52,6 +59,7 @@ pub struct Frontend {
     chat_focused: bool,
     start_seed: Option<u64>,
     load: Option<load::LoadState>,
+    launch: Option<Launch>,
 }
 
 impl Default for Frontend {
@@ -77,7 +85,13 @@ impl Frontend {
             chat_focused: false,
             start_seed: None,
             load: None,
+            launch: None,
         }
+    }
+
+    /// Takes a pending top-level screen request from the menu.
+    pub fn take_launch(&mut self) -> Option<Launch> {
+        self.launch.take()
     }
 
     /// Draws and handles the current frontend screen; returns an app when a game starts.
@@ -119,6 +133,8 @@ impl Frontend {
                 self.screen = Screen::Load;
             }
             menu::MenuAction::Replays => return Some(App::from_replays(None)),
+            menu::MenuAction::Campaign => self.launch = Some(Launch::Campaign),
+            menu::MenuAction::Editor => self.launch = Some(Launch::Editor),
             menu::MenuAction::Quit => std::process::exit(0),
             menu::MenuAction::None => {}
         }

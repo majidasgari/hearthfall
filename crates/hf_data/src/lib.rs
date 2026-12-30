@@ -9,6 +9,7 @@ mod defs_tech;
 mod defs_unit;
 mod hash;
 mod load;
+pub mod scenario;
 mod validate;
 mod validate_nodes;
 mod validate_tech;

@@ -8,6 +8,7 @@ use hf_client::assets::load_atlas;
 use hf_client::audio::load_sounds;
 use hf_client::cli::{Cli, Headless, resolve_assets_dir, window_conf};
 use hf_client::frontend::Frontend;
+mod hud_debug;
 use hf_client::net_ui;
 use hf_client::placement;
 use hf_client::render::entities::{UnitFrame, draw_units};
@@ -15,87 +16,13 @@ use hf_client::render::fog;
 use hf_client::render::minimap::Minimap;
 use hf_client::render::objects;
 use hf_client::render::terrain;
+use hf_client::scenario_flow::{ScenarioScreens, exit_match};
 use hf_client::screens::replays;
 use hf_client::sheet;
 use hf_client::ui::command_panel;
 use hf_client::ui::hud;
+use hud_debug::{draw_debug_hud, load_sprite_demo};
 use macroquad::prelude::*;
-
-/// Draws the debug lines: FPS, tick/turn/selection, and the hovered tile.
-fn draw_debug_hud(app: &App, vp: (f32, f32), offset: f32) {
-    let fps = format!(
-        "FPS {}  tick {}  zoom {:.2}",
-        get_fps(),
-        app.clock.tick,
-        app.camera.zoom
-    );
-    draw_text(&fps, 8.0, offset + 20.0, 20.0, WHITE);
-    let (tick, turn) = match app.session.as_ref() {
-        Some(session) => (session.world().tick, session.turn()),
-        None => (app.clock.tick, 0),
-    };
-    let mut status = format!("tick {tick} turn {turn} selected {}", app.selection.len());
-    if app.demo == Demo::Pathing {
-        status.push_str(&format!(" units across: {}", app.units_across()));
-    }
-    draw_text(&status, 8.0, offset + 44.0, 20.0, WHITE);
-    let mut next_line = offset + 68.0;
-    if app.desync.is_some() {
-        draw_text(
-            "DESYNC — see logs/desync_*.txt",
-            8.0,
-            next_line,
-            20.0,
-            Color::new(1.0, 0.35, 0.3, 1.0),
-        );
-        next_line += 24.0;
-    } else if let Some(session) = app.session.as_ref()
-        && let Some(net) = session.as_net()
-        && let hf_net::NetStatus::Waiting(slot) = net.status()
-    {
-        draw_text(
-            format!("WAITING for slot {slot} to submit its turn"),
-            8.0,
-            next_line,
-            20.0,
-            Color::new(1.0, 0.8, 0.3, 1.0),
-        );
-        next_line += 24.0;
-    }
-    draw_text(
-        "WASD/arrows pan  wheel zoom  middle-drag pan  H home",
-        8.0,
-        next_line,
-        20.0,
-        WHITE,
-    );
-    if let Some(tile) = app.hover.or(app.selected)
-        && let Some(terrain) = app.map.terrain(tile)
-    {
-        let line = format!("tile {},{}  {:?}", tile.x, tile.y, terrain);
-        draw_text(&line, 8.0, vp.1 - 10.0, 20.0, WHITE);
-    }
-}
-
-/// Loads the sprite sheet for the sprites demo (returning the unit data too).
-async fn load_sprite_demo(assets_dir: &str) -> (hf_client::assets::Atlas, hf_data::GameData) {
-    let atlas = match load_atlas(assets_dir).await {
-        Ok(atlas) => atlas,
-        Err(error) => {
-            eprintln!("failed to load atlas: {error}");
-            std::process::exit(1);
-        }
-    };
-    let data = match hf_data::load_default() {
-        Ok(data) => data,
-        Err(error) => {
-            eprintln!("failed to load game data: {error}");
-            std::process::exit(1);
-        }
-    };
-    sheet::report_missing_frames(&atlas, &data);
-    (atlas, data)
-}
 
 fn main() {
     let cli = Cli::parse();
@@ -115,24 +42,25 @@ fn main() {
 async fn amain(cli: Cli) {
     let assets_dir = resolve_assets_dir(cli.assets.as_deref());
     let mut frontend = Frontend::new();
+    let mut flow = ScenarioScreens::new(cli.demo_given.then_some(cli.demo));
     let mut app: Option<App> = if cli.demo_given {
-        let built = if cli.demo == Demo::Replay {
-            App::from_replays(None)
-        } else {
-            App::new_with_options(
-                cli.demo,
+        match cli.demo {
+            Demo::Editor | Demo::Campaign => None,
+            Demo::Replay => Some(App::from_replays(None)),
+            demo => Some(App::new_with_options(
+                demo,
                 &cli.map_name,
                 cli.map_players,
                 cli.map_seed,
                 cli.map_size,
-            )
-        };
-        Some(built)
+            )),
+        }
     } else {
         None
     };
     if let Some(path) = cli.replay.clone() {
         app = Some(App::from_replays(Some(PathBuf::from(path))));
+        flow.clear_for_replay();
     }
     if let Some(app) = app.as_ref()
         && cli.screenshot.is_none()
@@ -167,17 +95,39 @@ async fn amain(cli: Cli) {
     loop {
         let vp = (screen_width(), screen_height());
         clear_background(Color::new(0.06, 0.07, 0.09, 1.0));
-        if app.is_none()
-            && let Some(new_app) = frontend.frame(vp)
-        {
-            minimap = Some(Minimap::build(&new_app.map));
-            app = Some(new_app);
-            chat_input.clear();
-            chat_focused = false;
+        if app.is_none() {
+            if flow.active() {
+                if let Some(built) = flow.draw(vp) {
+                    minimap = Some(Minimap::build(&built.map));
+                    app = Some(built);
+                }
+            } else {
+                if let Some(new_app) = frontend.frame(vp) {
+                    minimap = Some(Minimap::build(&new_app.map));
+                    app = Some(new_app);
+                    flow.clear_origin();
+                    chat_input.clear();
+                    chat_focused = false;
+                }
+                if app.is_none()
+                    && let Some(launch) = frontend.take_launch()
+                {
+                    flow.open_menu_launch(launch);
+                }
+            }
         }
         let mut replay_back = false;
         let mut leave_match = false;
+        let mut leave_scenario = false;
         if let Some(app) = app.as_mut() {
+            if screenshot.is_none()
+                && flow.escape_leaves_scenario(
+                    app.placement.def.is_some(),
+                    is_key_pressed(KeyCode::Escape),
+                )
+            {
+                leave_scenario = true;
+            }
             net_ui::handle_chat_input(app, &mut chat_input, &mut chat_focused);
             // A screenshot must not depend on where the X server happens to leave the pointer.
             if app.postgame.is_none() && screenshot.is_none() && !sprite_demo && !chat_focused {
@@ -263,8 +213,34 @@ async fn amain(cli: Cli) {
                 }
             } else if let Some(state) = app.replay_ui.as_ref() {
                 let _ = state;
-            } else if let Some(data) = app.postgame.as_ref() {
-                data.draw(Some(mouse_position()));
+            } else if app.postgame.is_some() {
+                if let Some(label) = flow.scenario_back_label() {
+                    let mission = flow.campaign_mission();
+                    if screenshot.is_none() {
+                        if app.scenario_postgame_frame(vp, label, mission.as_deref()) {
+                            leave_scenario = true;
+                        }
+                    } else if let Some(data) = app.postgame.as_ref() {
+                        hf_client::screens::postgame::draw_labeled(
+                            data,
+                            Some(mouse_position()),
+                            label,
+                        );
+                    }
+                } else {
+                    if let Some(data) = app.postgame.as_ref() {
+                        data.draw(Some(mouse_position()));
+                    }
+                    if screenshot.is_none()
+                        && is_mouse_button_pressed(MouseButton::Left)
+                        && hf_client::screens::common::point_in_rect(
+                            hf_client::screens::postgame::back_rect(vp),
+                            mouse_position(),
+                        )
+                    {
+                        leave_match = true;
+                    }
+                }
             } else if let Some((atlas, data)) = &sprite_sheet {
                 sheet::draw_sprites(atlas, data, vp);
             } else {
@@ -361,6 +337,7 @@ async fn amain(cli: Cli) {
                     app.placement = placement::Placement::start(def);
                 }
                 let top = if app.session.is_some() { 36.0 } else { 0.0 };
+                app.draw_messages(vp);
                 net_ui::draw_chat(app, vp, &chat_input, chat_focused);
                 draw_debug_hud(app, vp, top);
             }
@@ -373,6 +350,7 @@ async fn amain(cli: Cli) {
             if app.paused && app.replay_ui.is_none() && app.postgame.is_none() {
                 leave_match |= app.pause_frame(vp);
             }
+            flow.record_completion(app);
             if let Some(path) = screenshot
                 && frame + 1 >= cli.frames.max(1)
             {
@@ -389,9 +367,23 @@ async fn amain(cli: Cli) {
                 std::process::exit(0);
             }
         }
-        if replay_back || leave_match {
+        if exit_match(replay_back, leave_match, leave_scenario) {
             app = None;
             minimap = None;
+            flow.finish_scenario_exit(leave_scenario);
+        }
+        if app.is_none()
+            && let Some(path) = screenshot
+            && frame + 1 >= cli.frames.max(1)
+        {
+            let image = get_screen_data();
+            image.export_png(path);
+            println!(
+                "screenshot written: {} ({}x{})",
+                path, image.width, image.height
+            );
+            let _ = std::io::stdout().flush();
+            std::process::exit(0);
         }
         next_frame().await;
         frame += 1;

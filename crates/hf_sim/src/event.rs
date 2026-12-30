@@ -8,7 +8,7 @@ use crate::match_state::VictoryCondition;
 use serde::{Deserialize, Serialize};
 
 /// Something that happened during a tick.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SimEvent {
     Attacked {
         target: EntityId,
@@ -73,6 +73,18 @@ pub enum SimEvent {
     Eliminated {
         player: PlayerId,
     },
+    /// A scenario trigger displayed a message (phase 22).
+    Message {
+        text: String,
+    },
+    /// Scenario trigger `index` fired this tick (phase 22).
+    TriggerFired {
+        index: u16,
+    },
+    /// A scenario trigger asked the client camera to centre on `tile` (phase 22).
+    MoveCamera {
+        tile: hf_core::Tile,
+    },
 }
 
 #[cfg(test)]
@@ -134,11 +146,18 @@ mod tests {
             SimEvent::Eliminated {
                 player: PlayerId(2),
             },
+            SimEvent::Message {
+                text: "hello".to_owned(),
+            },
+            SimEvent::TriggerFired { index: 3 },
+            SimEvent::MoveCamera {
+                tile: hf_core::Tile { x: 4, y: 5 },
+            },
         ];
         for event in &events {
             let bytes = postcard::to_allocvec(event).expect("serialize event");
             let restored: SimEvent = postcard::from_bytes(&bytes).expect("deserialize event");
-            assert_eq!(restored, *event);
+            assert_eq!(restored, event.clone());
         }
     }
 }

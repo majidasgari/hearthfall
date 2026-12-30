@@ -1,5 +1,5 @@
 ## Current task
-Phase 21 (M20 Persistence, tasks 20.1–20.4) review fixes round 1 done — next: phase 22
+Phase 22 (M21 Editor and campaign, tasks 21.1–21.9) done — next: phase 23 (M22 Finish)
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -112,6 +112,15 @@ Phase 21 (M20 Persistence, tasks 20.1–20.4) review fixes round 1 done — next
 - 20.3 — reconnect tokens + catch-up fast-forward in `NetSession`, reconnect test to turn 120 with equal checksums — hermes
 - 20.4 — late connections become spectators (`slot 200 + n`), receive `Catchup` and live bundles, server ignores their commands; spectator test reaches the same checksum without sending commands — hermes
 - 20.1–20.4 — phase 21 review fixes (round 1): `replay_verify` prints structured `replay FAIL <turn> <got> != <want>`; client replay metadata carries real demo seeds and records only canonical `build_world` matches (custom demo worlds and save-resumed sessions skip recording, `SaveFile.seed` is no longer bogus 0); replay writer completes a mid-turn ended turn, truncates to completed turns and records the final-turn checksum; reconnect test now exercises the documented disconnected-seat stall then token Catchup/resume (spec's A-continues deviation recorded in DECISIONS) — hermes
+- 21.1–21.3 — scenario editor: self-contained `screens/editor.rs` (+ `editor_support.rs`) with terrain/elevation brushes, object/player/trigger tools, slice-based Save/Load, `paint_brush` and `scenario_roundtrip` helpers, `--demo editor` and `docs/screenshots/phase22_editor.png`; test-play builds a `World` via `build_world` and returns to the editor on Escape — hermes
+- 21.2 — triggers: `hf_sim/src/systems/trigger.rs` (`Condition`/`Effect`/`Trigger`, `run` wired before victory), `World.triggers`/`World.flags`, `SimEvent::{Message, TriggerFired, MoveCamera}`, tests in `tests/trigger.rs` — hermes
+- 21.2–21.3 — scenario data: `hf_data::scenario` TOML structs/loader/validator (+ `scenario_validate.rs`), `hf_sim::scenario::build_world`, tests in `hf_data/tests/scenario.rs` and `hf_sim/tests/scenario.rs` (including 200-tick smoke of all assets) — hermes
+- 21.4–21.9 — tutorial and original 5-mission Aldermere campaign: `assets/scenarios/{tutorial,m1_first_hearth,m2_embers_at_dusk,m3_relic_road,m4_saltwind_crossing,m5_the_last_keep}.toml`, `assets/campaigns/aldermere_campaign.toml`, `assets/lang/en.toml`; `screens/campaign.rs` (+ `campaign_support.rs`) mission list/briefings with progress persisted at `~/.config/hearthfall/campaign.toml`, menu Campaign/Editor entries, scenario game glue (`app_scenario.rs`, `scenario_flow.rs`), `--demo campaign` and `docs/screenshots/phase22_campaign.png`; client tests `tests/editor.rs`, `tests/scenario_play.rs` — hermes
+- 21.1–21.9 — phase 22 review fixes (round 1): `Condition::Research` treats `TechKind::Era` as satisfied once `player.era > def.era` (`tests/trigger_era.rs`); `leave_scenario` exits via `exit_match`/`leave_restore` with return-path tests in `tests/scenario_play.rs`; `spawn_unit`/`spawn_resource`/`spawn_building` moved to `world_spawn.rs` (`world.rs` 290 lines); asset scenario smoke test moved to `tests/scenario_assets.rs` (`tests/scenario.rs` 382 lines); editor `ELEVATION_BRUSH = 1` (3×3, label/test updated); M1 starts without a completed Hall — hermes
+- 21.1–21.9 — phase 22 review fixes (round 2 / 22b): Test Play syncs live map paint via `EditorState::test_play_scenario()` (`tests/editor_test_play.rs`); added `building_complete` scenario trigger condition so M5's second win requires a completed `great_monument` (no timer win; `tests/scenario_assets.rs`); `en.toml`/campaign M1 briefings and messages mirror the corrected scenario text with consistency test `hf_data/tests/campaign_text.rs` — hermes
+- 21.1–21.9 — phase 22 review fixes (round 3 / 22c): added `relics { player, count }` scenario trigger condition backed by `Player.relics` and required it alongside `units_in_area` in M3's win trigger (`m3_win_requires_three_units_in_abbey_and_a_delivered_relic` in `hf_sim/tests/scenario_assets.rs`, `relics_condition_parses_and_validates` in `hf_data/tests/scenario.rs`); removed the missing-file early return in `hf_data/tests/campaign_text.rs`; `scenario_roundtrip` now fails loudly instead of falling back to `scen.clone()` — hermes
+- 21.1–21.9 — phase 22 review fixes (round 22e): editor Test Play Escape works after a win/lose trigger and the editor-origin post-game shows `Back to editor` via `ScenarioScreens::scenario_back_label()`; `finish_scenario_exit` restores the editor and clears `editor_saved`, with headless coverage in `tests/scenario_play.rs::editor_postgame_escape_and_back_restore_editor_and_clear_saved` — hermes
+- 21.1–21.9 — phase 22 review fixes (round 22f): `spawn_units` resolves the unit def once and builds its pass grid with `crate::path::layer_for(unit)` so ship/amphibious `Effect::Spawn` works on water (`hf_sim/tests/trigger_water_spawn.rs`); the post-game back-button hit test is now the public pure helper `app_scenario::postgame_back_clicked` shared by `scenario_postgame_frame` and `tests/scenario_play.rs`, which drives Escape and a simulated centre click through `ScenarioScreens::finish_scenario_exit` — hermes
 
 ## Blocked
 
@@ -174,3 +183,6 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo qol -
 cargo test -p hf_net --test save --test replay --test network_reconnect
 cargo run -q -p hf_tools --bin replay_verify -- replays/<file>.hfr
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo replay --frames 20 --fixed-dt 50 --screenshot docs/screenshots/phase21.png
+cargo test -p hf_client --test editor --test scenario_play
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo editor --frames 20 --screenshot docs/screenshots/phase22_editor.png
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo campaign --frames 20 --screenshot docs/screenshots/phase22_campaign.png

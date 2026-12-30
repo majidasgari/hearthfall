@@ -30,5 +30,6 @@ pub mod stats;
 pub mod target;
 pub mod tower;
 pub mod trade;
+pub mod trigger;
 pub mod victory;
 pub mod vision;

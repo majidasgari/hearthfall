@@ -47,6 +47,16 @@ impl App {
                 SimEvent::Converted { .. } => {
                     self.support.converted = self.support.converted.saturating_add(1);
                 }
+                SimEvent::Message { text } => {
+                    self.messages.push(text.clone());
+                    if self.messages.len() > 4 {
+                        let excess = self.messages.len() - 4;
+                        self.messages.drain(..excess);
+                    }
+                }
+                SimEvent::MoveCamera { tile } => {
+                    self.camera.focus_tile(*tile);
+                }
                 _ => {}
             }
         }

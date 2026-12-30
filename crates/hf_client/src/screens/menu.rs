@@ -5,14 +5,13 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use macroquad::prelude::{
-    KeyCode, MouseButton, get_char_pressed, is_key_pressed, is_mouse_button_pressed, measure_text,
-    mouse_position,
+    KeyCode, MouseButton, get_char_pressed, is_key_pressed, is_mouse_button_pressed, mouse_position,
 };
 
 use super::common::{
-    ACCENT, BACKGROUND, BORDER, BORDER_HOVER, ButtonKind, ERROR, LABEL_FONT, MUTED, PANEL,
-    PANEL_HOVER, Rect, TEXT, TITLE_SHADOW, append_ascii, clip_ellipsis, draw_button, draw_field,
-    draw_label, draw_text_centered, fill_rect, hovered, point_in_rect, pop_char, stroke_rect,
+    ACCENT, BACKGROUND, ButtonKind, ERROR, LABEL_FONT, MUTED, Rect, TITLE_SHADOW, append_ascii,
+    clip_ellipsis, draw_button, draw_field, draw_label, draw_text_centered, fill_rect,
+    point_in_rect, pop_char,
 };
 
 /// Longest player name accepted by the name field (characters).
@@ -21,6 +20,9 @@ pub const NAME_MAX_CHARS: usize = 20;
 pub const ADDRESS_MAX_CHARS: usize = 64;
 
 const TITLE_SIZE: u16 = 64;
+
+#[path = "menu_lan.rs"]
+mod menu_lan;
 
 /// What a click on the menu means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +38,8 @@ pub enum MenuHit {
     Options,
     Load,
     Replays,
+    Campaign,
+    Editor,
     Quit,
 }
 
@@ -50,6 +54,8 @@ pub enum MenuAction {
     Options,
     Load,
     Replays,
+    Campaign,
+    Editor,
     Quit,
 }
 
@@ -130,6 +136,10 @@ pub struct MenuLayout {
     pub load: Rect,
     /// "Replays" browser button.
     pub replays: Rect,
+    /// "Campaign" button (left of Play).
+    pub campaign: Rect,
+    /// "Editor" button (right of Play).
+    pub editor: Rect,
     /// "Quit" button.
     pub quit: Rect,
     /// Top of the error line.
@@ -146,6 +156,9 @@ pub fn menu_layout(vp: (f32, f32), lan_count: usize) -> MenuLayout {
     let right = left + col + gap;
     let half = (col - 12.0) / 2.0;
     let play = ((vp.0 - 320.0) / 2.0, 124.0, 320.0, 52.0);
+    let side_w = (play.0 - left - 12.0).clamp(0.0, 200.0);
+    let campaign = (left, play.1, side_w, 52.0);
+    let editor = (play.0 + play.2 + 12.0, play.1, side_w, 52.0);
     let name = (left, 246.0, col, 36.0);
     let host = (left, 298.0, half, 46.0);
     let refresh_lan = (left + half + 12.0, 298.0, half, 46.0);
@@ -189,6 +202,8 @@ pub fn menu_layout(vp: (f32, f32), lan_count: usize) -> MenuLayout {
         options,
         load,
         replays,
+        campaign,
+        editor,
         quit,
         error_y,
     }
@@ -228,6 +243,12 @@ pub fn hit_test(layout: &MenuLayout, point: (f32, f32)) -> MenuHit {
     if point_in_rect(layout.replays, point) {
         return MenuHit::Replays;
     }
+    if point_in_rect(layout.campaign, point) {
+        return MenuHit::Campaign;
+    }
+    if point_in_rect(layout.editor, point) {
+        return MenuHit::Editor;
+    }
     if point_in_rect(layout.quit, point) {
         return MenuHit::Quit;
     }
@@ -263,6 +284,8 @@ pub fn draw_and_input(state: &mut MenuState, vp: (f32, f32)) -> MenuAction {
                     MenuHit::Options => MenuAction::Options,
                     MenuHit::Load => MenuAction::Load,
                     MenuHit::Replays => MenuAction::Replays,
+                    MenuHit::Campaign => MenuAction::Campaign,
+                    MenuHit::Editor => MenuAction::Editor,
                     MenuHit::Quit => MenuAction::Quit,
                     MenuHit::Lan(index) => match state.lan.get(index) {
                         Some((_, address)) => MenuAction::Join(address.trim().to_owned()),
@@ -316,6 +339,8 @@ fn draw_menu(vp: (f32, f32), layout: &MenuLayout, state: &MenuState, mouse: (f32
     );
     draw_text_centered("HEARTHFALL", center_x, title_y, TITLE_SIZE, ACCENT);
     draw_button(layout.play, "Play (Skirmish)", mouse, ButtonKind::Primary);
+    draw_button(layout.campaign, "Campaign", mouse, ButtonKind::Normal);
+    draw_button(layout.editor, "Editor", mouse, ButtonKind::Normal);
     let section_y = layout.play.1 + layout.play.3 + 8.0;
     draw_label("MULTIPLAYER", layout.name.0, section_y, ACCENT);
     let active = focus();
@@ -344,7 +369,7 @@ fn draw_menu(vp: (f32, f32), layout: &MenuLayout, state: &MenuState, mouse: (f32
         LABEL_FONT,
     );
     draw_label(&hint, layout.address.0, list_y, MUTED);
-    draw_lan_list(layout, state, mouse);
+    menu_lan::draw_lan_list(layout, state, mouse);
     if let Some(error) = &state.error {
         let width = layout.quit.0 + layout.quit.2 - layout.name.0;
         let shown = clip_ellipsis(error, width, LABEL_FONT);
@@ -354,46 +379,4 @@ fn draw_menu(vp: (f32, f32), layout: &MenuLayout, state: &MenuState, mouse: (f32
     draw_button(layout.load, "Load", mouse, ButtonKind::Normal);
     draw_button(layout.replays, "Replays", mouse, ButtonKind::Normal);
     draw_button(layout.quit, "Quit", mouse, ButtonKind::Normal);
-}
-
-fn draw_lan_list(layout: &MenuLayout, state: &MenuState, mouse: (f32, f32)) {
-    if state.lan.is_empty() {
-        draw_label(
-            "No LAN hosts yet - press Refresh LAN.",
-            layout.lan_area.0,
-            layout.lan_area.1 + 4.0,
-            MUTED,
-        );
-        return;
-    }
-    for (index, row) in layout.lan_rows.iter().enumerate() {
-        let Some((label, address)) = state.lan.get(index) else {
-            break;
-        };
-        draw_lan_row(*row, label, address, hovered(*row, mouse));
-    }
-    if layout.lan_hidden > 0 {
-        let y = layout
-            .lan_rows
-            .last()
-            .map_or(layout.lan_area.1, |row| row.1 + row.3)
-            + 4.0;
-        let more = format!("+{} more", layout.lan_hidden);
-        draw_label(&more, layout.lan_area.0, y, MUTED);
-    }
-}
-
-fn draw_lan_row(rect: Rect, label: &str, address: &str, hover: bool) {
-    fill_rect(rect, if hover { PANEL_HOVER } else { PANEL });
-    stroke_rect(rect, 1.0, if hover { BORDER_HOVER } else { BORDER });
-    let label = clip_ellipsis(label, rect.2 * 0.55, LABEL_FONT);
-    draw_label(&label, rect.0 + 10.0, rect.1 + 7.0, TEXT);
-    let address = clip_ellipsis(address, rect.2 * 0.42, LABEL_FONT);
-    let width = measure_text(&address, None, LABEL_FONT, 1.0).width;
-    draw_label(
-        &address,
-        rect.0 + rect.2 - width - 10.0,
-        rect.1 + 7.0,
-        MUTED,
-    );
 }

@@ -1,0 +1,161 @@
+id = "tutorial"
+name = "Tutorial"
+briefing = "The Aldermere settlers have claimed a quiet meadow and need a steady hand to make it a home. Gather food and timber, raise a Granary, and train more Settlers. When your storehouse is full and your people are ready, advance to Freehold (Era II)."
+size = 48
+seed = 7
+
+[[player]]
+slot = 0
+name = "You"
+faction = "aldermere"
+team = 0
+ai = ""
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 0
+tile = [20, 22]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [20, 27]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [21, 27]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [22, 27]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [16, 26]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [17, 26]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [18, 27]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [26, 22]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [27, 22]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [26, 23]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [27, 23]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [28, 22]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [24, 28]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [25, 28]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [28, 29]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [29, 29]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 2
+
+[[trigger.effect]]
+kind = "message"
+text = "Welcome to the Aldermere meadow. Select a Settler, then right-click a Berry Bush or a Tree to gather food and timber."
+
+[[trigger.effect]]
+kind = "move_camera"
+tile = [21, 24]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 12
+
+[[trigger.effect]]
+kind = "message"
+text = "Good work. With 100 timber you can build a Granary: open the build menu, place it near your Hall, and let a Settler construct it."
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 25
+
+[[trigger.effect]]
+kind = "message"
+text = "Train more Settlers from the Hall, keep your gatherers busy, and stockpile food. When the Hall offers it, advance to Freehold (Era II)."
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "research"
+player = 0
+tech = "era_2"
+
+[[trigger.effect]]
+kind = "message"
+text = "The settlement is now a Freehold! Your people have a future in this valley."
+
+[[trigger.effect]]
+kind = "win"
+player = 0

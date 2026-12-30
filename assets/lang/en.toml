@@ -1,0 +1,54 @@
+[campaign]
+name = "The Aldermere Chronicles"
+
+[missions.tutorial]
+name = "Tutorial"
+briefing = "The Aldermere settlers have claimed a quiet meadow and need a steady hand to make it a home. Gather food and timber, raise a Granary, and train more Settlers. When your storehouse is full and your people are ready, advance to Freehold (Era II)."
+message_1 = "Welcome to the Aldermere meadow. Select a Settler, then right-click a Berry Bush or a Tree to gather food and timber."
+message_2 = "Good work. With 100 timber you can build a Granary: open the build menu, place it near your Hall, and let a Settler construct it."
+message_3 = "Train more Settlers from the Hall, keep your gatherers busy, and stockpile food. When the Hall offers it, advance to Freehold (Era II)."
+message_4 = "The settlement is now a Freehold! Your people have a future in this valley."
+
+[missions.m1_first_hearth]
+name = "A Hearth in the Wilds"
+briefing = "Three wagons have stopped beside a bend in an unnamed river, and the Aldermere families have chosen this valley as their new home. There is no roof yet, no fields, and only a handful of tools. Gather what the land offers, raise a Hall of your own, then build a Granary and a Sawpit, and guide the settlement into the Freehold era before the first frost arrives in 300 seconds."
+message_1 = "Welcome to the valley. Put your Settlers on berries, trees, gold and stone, then raise a Hall: it costs 300 timber and 120 stone. Once the Hall stands, build a Granary and a Sawpit, stockpile 450 food, and advance to Freehold before the first frost."
+message_2 = "The days are growing shorter. Keep gathering food and timber, finish the Hall, Granary and Sawpit, and advance to Freehold before the first frost."
+message_3 = "Aldermere has reached the Freehold era. The valley is yours to keep."
+message_4 = "Winter has arrived before the settlement could become a Freehold. The families pack their wagons and move on."
+
+[missions.m2_embers_at_dusk]
+name = "Embers at Dusk"
+briefing = "The first harvest is barely stored when watchfires appear on the ridge. Korvash raiders have pitched a camp in the eastern hills and are sending warbands down toward your granaries. Hold the hall through their dusk raids, then march east and burn the raiders' camp to end the threat."
+message_1 = "Korvash raiders are camped in the eastern hills. Train defenders at the Barracks and keep them near the Hall."
+message_2 = "Look to the ridge — a raider warband is moving on your settlement!"
+message_3 = "A second Korvash warband is descending from the hills. Hold the line!"
+message_4 = "The raiders' camp is burning. The eastern hills are quiet again."
+message_5 = "The Hall has fallen. With no hearth left to defend, the settlement is lost."
+
+[missions.m3_relic_road]
+name = "The Relic Road"
+briefing = "Word has reached Aldermere that the old abbey on the eastern downs has been rebuilt, but its altar lacks the relic that gives it meaning. A chaplain and a small guard must carry the relic across open country while Korvash outriders prowl the road. Bring the relic home and gather at the abbey, and the downs will have their sanctuary again."
+message_1 = "Take the chaplain and the relic east to the rebuilt abbey. Keep the guards close and watch the road for Korvash raiders."
+message_2 = "Korvash levy are closing on the road ahead. Clear them out or slip past with the relic."
+message_3 = "Outriders and bowmen are sweeping in from the south-east. Push through to the abbey!"
+message_4 = "The relic has reached the abbey. The sanctuary on the downs is consecrated at last."
+message_5 = "The abbey has been destroyed. Without it, the relic has nowhere to rest."
+
+[missions.m4_saltwind_crossing]
+name = "The Saltwind Crossing"
+briefing = "Saltreach corsairs have seized the far shore of the Saltwind and turned its harbor into a raiding base against Aldermere's coast. Your own harbor is ready, and a ferry waits at the shallows to carry soldiers across the deep channel. Build up your landing party, cross the water, and take the far shore — or burn the corsair hall to break their hold on the crossing."
+message_1 = "Board your soldiers on the ferry and cross the Saltwind. You can also land a party on the far shore while your war galley covers the channel."
+message_2 = "Corsair levies are gathering on the eastern beach. They will try to block your landing."
+message_3 = "More corsairs are marching from the north. Land your troops and secure the beachhead!"
+message_4 = "Your soldiers have landed on the far shore. The Saltwind crossing is open."
+message_5 = "The corsair hall is in ruins. Saltreach's grip on the crossing is broken."
+
+[missions.m5_the_last_keep]
+name = "The Last Keep"
+briefing = "Durnholt's warlord has walled himself inside a stone keep in the northern crags, and his shieldbreakers are marching south to break Aldermere for good. Muster your army, bring down the walls, and destroy the keep before his counterattacks wear you down. Should the siege drag on, your masons can raise and complete the Great Monument to rally the whole valley and win the war outright."
+message_1 = "The Durnholt keep blocks the pass. Break the stone walls with rams and engines, then level the keep."
+message_2 = "Durnholt's shieldbreakers are sallying out of the gate. Turn your army to meet them!"
+message_3 = "The keep has fallen! Durnholt's warlord surrenders, and the northern crags are free."
+message_4 = "Your masons have raised the Great Monument. With the valley united behind it, Aldermere wins the war."
+message_5 = "The Aldermere Hall has been destroyed. The army scatters and the campaign is lost."
