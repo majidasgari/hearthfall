@@ -22,7 +22,7 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 | 15 | 14.1–14.5 | M14 support systems | specs/phase15_m14_support.md | done `a748d15` |
 | 16 | 15.1–15.9 | M15 factions | specs/phase16_m15_factions.md | done `3758af8` |
 | 17 | 16.1–16.9 | M16 maps | specs/phase17_m16_maps.md | done `be1ff79` |
-| 18 | 17.1–17.6 | M17 AI | specs/phase18_m17_ai.md | in-review-done |
+| 18 | 17.1–17.6 | M17 AI | specs/phase18_m17_ai.md | done `9b7fb52` |
 | 19 | 18.1–18.3 | M18 victory and modes | specs/phase19_m18_victory_modes.md | written |
 | 20 | 19.1–19.4 | M19 controls | specs/phase20_m19_controls.md | written |
 | 21 | 20.1–20.4 | M20 persistence (save, replays, reconnect, spectators) | specs/phase21_m20_persistence.md | written |
