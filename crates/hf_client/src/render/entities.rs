@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use hf_core::{EntityId, PlayerId};
+use hf_data::Stat;
 use hf_sim::{Entity, Order, Pos, World};
 use macroquad::prelude::*;
 
@@ -24,6 +25,9 @@ const HEALTH_BAR_BG: Color = Color::new(0.1, 0.05, 0.05, 0.8);
 const HEALTH_BAR_FILL: Color = Color::new(0.2, 0.85, 0.25, 1.0);
 const SELECTION_RING: Color = Color::new(1.0, 1.0, 1.0, 0.9);
 const SELECTION_BRACKET: Color = Color::new(1.0, 1.0, 0.75, 0.95);
+const RANGE_SEGMENTS: usize = 48;
+const RANGE_THICKNESS: f32 = 1.5;
+const RANGE_COLOR: Color = Color::new(1.0, 0.95, 0.45, 0.65);
 
 /// Client-side animation clock for unit sprites, advanced by the app.
 #[derive(Copy, Clone, Debug, Default)]
@@ -102,9 +106,11 @@ fn lerp_pos(prev: Pos, cur: Pos, alpha: u8) -> Pos {
 fn frame_index(order: Order, anim_ms: u32) -> (&'static str, u32) {
     match order {
         Order::Idle => ("idle", (anim_ms / IDLE_FRAME_MS) % IDLE_FRAMES),
-        Order::Move { .. } | Order::AttackMove { .. } => {
-            ("move", (anim_ms / MOVE_FRAME_MS) % MOVE_FRAMES)
-        }
+        Order::Move { .. }
+        | Order::AttackMove { .. }
+        | Order::Patrol { .. }
+        | Order::Follow { .. } => ("move", (anim_ms / MOVE_FRAME_MS) % MOVE_FRAMES),
+        Order::Guard { .. } => ("idle", (anim_ms / IDLE_FRAME_MS) % IDLE_FRAMES),
         Order::Attack { .. } => ("attack", (anim_ms / MOVE_FRAME_MS) % 3),
         Order::Gather { .. } => ("gather", (anim_ms / GATHER_FRAME_MS) % GATHER_FRAMES),
         Order::Build { .. } | Order::Repair { .. } => {
@@ -181,6 +187,85 @@ fn draw_health_bar(sx: f32, top: f32, hp: i32, max_hp: i32) {
     }
 }
 
+/// Screen points of a closed 48-segment range circle around `center`.
+///
+/// The circle is laid out in position space with radius `range_pos`, projected
+/// through [`pos_to_iso`] and the camera so zoom scales it. The first point is
+/// repeated at the end to close the loop.
+pub(crate) fn range_circle_points(
+    center: Pos,
+    range_pos: i32,
+    cam: &Camera,
+    vp: (f32, f32),
+) -> Vec<(f32, f32)> {
+    let radius = range_pos.max(0) as f32;
+    (0..=RANGE_SEGMENTS)
+        .map(|segment| {
+            let step = (segment % RANGE_SEGMENTS) as f32;
+            let angle = std::f32::consts::TAU * step / RANGE_SEGMENTS as f32;
+            let px = center.x as f32 + radius * angle.cos();
+            let py = center.y as f32 + radius * angle.sin();
+            let iso = pos_to_iso(px.round() as i32, py.round() as i32);
+            cam.screen_of(iso, vp)
+        })
+        .collect()
+}
+
+fn draw_range_circle(center: Pos, range_pos: i32, cam: &Camera, vp: (f32, f32)) {
+    let points = range_circle_points(center, range_pos, cam, vp);
+    for pair in points.windows(2) {
+        draw_line(
+            pair[0].0,
+            pair[0].1,
+            pair[1].0,
+            pair[1].1,
+            RANGE_THICKNESS,
+            RANGE_COLOR,
+        );
+    }
+}
+
+/// Position and radius (position units) of the selected lone own ranged unit.
+fn unit_range_circle(world: &World, view: &UnitFrame<'_>) -> Option<(Pos, i32)> {
+    if view.selection.units.len() != 1 {
+        return None;
+    }
+    let id = view.selection.units[0];
+    let entity = world.entities.get(id)?;
+    if entity.owner != view.me
+        || entity.unit.is_none()
+        || entity.resource.is_some()
+        || unit_hidden(entity)
+    {
+        return None;
+    }
+    let def = world.data.unit(entity.def)?;
+    let range = world.unit_stat(view.me, def, Stat::RangeTiles);
+    if range <= 0 {
+        return None;
+    }
+    let pos = view.positions.pos_of(id, world, view.positions.alpha());
+    Some((pos, range.saturating_mul(1000)))
+}
+
+/// Position and radius (position units) of the selected own ranged building.
+fn building_range_circle(world: &World, view: &UnitFrame<'_>) -> Option<(Pos, i32)> {
+    let id = view.selected_building?;
+    let entity = world.entities.get(id)?;
+    if entity.owner != view.me || !entity.building.as_ref()?.is_complete() {
+        return None;
+    }
+    let def = world.data.building(entity.def)?;
+    if def.attack <= 0 {
+        return None;
+    }
+    let range = world.building_stat(view.me, def, Stat::RangeTiles);
+    if range <= 0 {
+        return None;
+    }
+    Some((entity.pos, range.saturating_mul(1000)))
+}
+
 struct UnitDraw<'a> {
     entity: &'a Entity,
     key: String,
@@ -210,11 +295,19 @@ pub struct UnitFrame<'a> {
     pub anim_ms: u32,
     /// When true fog visibility filtering is skipped (`--demo maps` overview).
     pub reveal_all: bool,
+    /// Selected building, whose attack range is outlined when it is a tower.
+    pub selected_building: Option<EntityId>,
 }
 
 /// Draws every unit entity visible to the local player in painter's order
-/// (screen y ascending, then id).
+/// (screen y ascending, then id), plus the selected ranged entity's outline.
 pub fn draw_units(world: &World, view: &UnitFrame<'_>) {
+    if let Some((center, range_pos)) = unit_range_circle(world, view) {
+        draw_range_circle(center, range_pos, view.cam, view.vp);
+    }
+    if let Some((center, range_pos)) = building_range_circle(world, view) {
+        draw_range_circle(center, range_pos, view.cam, view.vp);
+    }
     let alpha = view.positions.alpha();
     let mut draws: Vec<UnitDraw<'_>> = Vec::new();
     for entity in world.entities.iter() {

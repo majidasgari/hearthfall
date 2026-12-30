@@ -80,6 +80,8 @@ fn enter_transport(world: &mut World, target: EntityId, target_pos: Pos, unit_id
     }
     unit.saved_order = Some(saved);
     unit.order = Order::Idle;
+    unit.clear_queued_orders();
+    unit.speed_cap = 0;
     unit.garrisoned = Some(target);
     unit.moving = false;
     unit.dest = target_pos;

@@ -138,10 +138,10 @@ fn fog_demo_outriders_reveal_the_watchtower_and_its_last_seen_memory() {
     assert!(entity_visible(world, me, tower), "the tower is now drawn");
     assert_eq!(
         app.summary().expect("fog summary"),
-        "demo fog: visible 566 explored 746 total 2304"
+        "demo fog: visible 566 explored 749 total 2304"
     );
     let (visible, explored) = tile_counts(&app, me);
-    assert_eq!((visible, explored), (566, 746));
+    assert_eq!((visible, explored), (566, 749));
 
     let tower_pos = world.entities.get(tower).expect("tower lives").pos;
     assert_eq!(

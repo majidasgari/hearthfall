@@ -102,10 +102,20 @@ fn move_and_stop_apply_to_ordered_units() {
         },
         &mut events
     ));
-    assert_eq!(unit_order(&world, a), Some(Order::Move { to }));
-    assert_eq!(unit_order(&world, b), Some(Order::Move { to }));
+    assert_eq!(
+        unit_order(&world, a),
+        Some(Order::Move {
+            to: Pos::new(4000, 3000)
+        })
+    );
+    assert_eq!(
+        unit_order(&world, b),
+        Some(Order::Move {
+            to: Pos::new(4000, 3900)
+        })
+    );
 
-    // The queue flag is ignored until M19: the new order replaces the old one.
+    // M19: queue == true pushes a waypoint instead of replacing the current order.
     let queued_to = Pos::new(10, 10);
     assert!(apply_command(
         &mut world,
@@ -117,7 +127,19 @@ fn move_and_stop_apply_to_ordered_units() {
         },
         &mut events
     ));
-    assert_eq!(unit_order(&world, a), Some(Order::Move { to: queued_to }));
+    assert_eq!(
+        unit_order(&world, a),
+        Some(Order::Move {
+            to: Pos::new(4000, 3000)
+        })
+    );
+    let queued = world
+        .entities
+        .get(a)
+        .and_then(|entity| entity.unit.as_ref())
+        .map(|unit| unit.order_queue.clone())
+        .unwrap_or_default();
+    assert_eq!(queued, vec![Order::Move { to: queued_to }]);
 
     assert!(apply_command(
         &mut world,
@@ -126,7 +148,19 @@ fn move_and_stop_apply_to_ordered_units() {
         &mut events
     ));
     assert_eq!(unit_order(&world, a), Some(Order::Idle));
-    assert_eq!(unit_order(&world, b), Some(Order::Move { to }));
+    let cleared = world
+        .entities
+        .get(a)
+        .and_then(|entity| entity.unit.as_ref())
+        .map(|unit| unit.order_queue.len())
+        .unwrap_or(1);
+    assert_eq!(cleared, 0, "Stop clears the queued orders");
+    assert_eq!(
+        unit_order(&world, b),
+        Some(Order::Move {
+            to: Pos::new(4000, 3900)
+        })
+    );
     assert!(events.is_empty());
 }
 

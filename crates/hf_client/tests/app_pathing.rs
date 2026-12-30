@@ -50,7 +50,9 @@ fn pathing_demo_selects_all_and_orders_the_move_on_turn_zero() {
     {
         let session = app.session.as_ref().expect("session");
         assert_eq!(session.world().tick, 8);
-        assert_eq!(session.pending_bundle_len(2), 1);
+        // The pathing demo submits one Move per settler so all 100 share a
+        // destination under M19 formation spreading.
+        assert_eq!(session.pending_bundle_len(2), 100);
         assert_eq!(session.world().flows.len(), 0);
     }
     assert_eq!(

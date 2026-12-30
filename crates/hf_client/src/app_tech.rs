@@ -5,6 +5,7 @@ use hf_sim::Command;
 
 use crate::app::{App, Demo};
 use crate::ui::command_panel::PanelAction;
+use crate::ui::queue_panel;
 
 impl App {
     /// Submits the tech demo's scripted research commands at turns 0, 250 and 300.
@@ -58,7 +59,10 @@ impl App {
     /// definition when the caller should start placement mode.
     pub fn apply_panel_actions(&mut self, actions: Vec<PanelAction>) -> Option<DefId> {
         let building = self.selected_building;
+        let buildings = self.selected_buildings.clone();
         let units = self.selection.units.clone();
+        let shift = macroquad::input::is_key_down(macroquad::prelude::KeyCode::LeftShift)
+            || macroquad::input::is_key_down(macroquad::prelude::KeyCode::RightShift);
         let session = self.session.as_mut()?;
         let mut placement = None;
         for action in actions {
@@ -66,11 +70,23 @@ impl App {
                 PanelAction::Build(def) => placement = Some(def),
                 PanelAction::Train(def) => {
                     if let Some(building) = building {
-                        session.submit(vec![Command::Train {
-                            building,
-                            def,
-                            count: 1,
-                        }]);
+                        let commands = if shift && buildings.len() > 1 {
+                            queue_panel::spread_train_commands(
+                                session.world(),
+                                session.local_player(),
+                                &buildings,
+                                building,
+                                def,
+                                1,
+                            )
+                        } else {
+                            vec![Command::Train {
+                                building,
+                                def,
+                                count: 1,
+                            }]
+                        };
+                        session.submit(commands);
                     }
                 }
                 PanelAction::Research(def) => {

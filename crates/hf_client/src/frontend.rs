@@ -16,7 +16,7 @@ use macroquad::prelude::{Color, KeyCode, draw_text, is_key_pressed};
 
 use crate::app::{App, Demo};
 use crate::net_play::{NET_INPUT_DELAY, data_hash_or_zero, net_game};
-use crate::screens::{lobby, menu, setup};
+use crate::screens::{lobby, menu, options, setup};
 
 /// Number of chat lines kept in memory (the lobby draws the last 8).
 const MAX_CHAT_LINES: usize = 200;
@@ -27,6 +27,7 @@ pub enum Screen {
     Menu,
     Setup,
     Lobby,
+    Options,
 }
 
 /// An open lobby connection and the slot the server assigned to it.
@@ -40,6 +41,7 @@ pub struct Frontend {
     pub screen: Screen,
     pub menu: menu::MenuState,
     pub setup: setup::SetupState,
+    pub options: options::OptionsState,
     conn: Option<LobbyConn>,
     server: Option<ServerHandle>,
     discovery: Option<DiscoveryHandle>,
@@ -63,6 +65,7 @@ impl Frontend {
             screen: Screen::Menu,
             menu: menu::MenuState::default(),
             setup: setup::SetupState::default(),
+            options: options::OptionsState::new(),
             conn: None,
             server: None,
             discovery: None,
@@ -83,6 +86,7 @@ impl Frontend {
             }
             Screen::Setup => self.setup_frame(vp),
             Screen::Lobby => self.lobby_frame(vp),
+            Screen::Options => self.options_frame(vp),
         }
     }
 
@@ -108,9 +112,17 @@ impl Frontend {
                     None
                 };
             }
+            menu::MenuAction::Options => self.screen = Screen::Options,
             menu::MenuAction::Quit => std::process::exit(0),
             menu::MenuAction::None => {}
         }
+    }
+
+    fn options_frame(&mut self, vp: (f32, f32)) -> Option<App> {
+        if options::draw_and_input(&mut self.options, vp) == options::OptionsAction::Back {
+            self.screen = Screen::Menu;
+        }
+        None
     }
 
     fn setup_frame(&mut self, vp: (f32, f32)) -> Option<App> {
@@ -257,7 +269,7 @@ impl Frontend {
                 self.chat_focused = false;
                 self.chat_input.clear();
             }
-        } else if is_key_pressed(KeyCode::Enter) {
+        } else if self.options.hotkeys.pressed("chat") {
             self.chat_focused = true;
         }
         let Some(state) = self.lobby.clone() else {
@@ -277,6 +289,7 @@ impl Frontend {
                 chat: &self.chat,
                 input: &mut self.chat_input,
                 focused: self.chat_focused,
+                hotkeys: &self.options.hotkeys,
             },
             vp,
         );

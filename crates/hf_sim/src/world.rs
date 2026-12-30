@@ -229,6 +229,8 @@ impl World {
         for (issuer, cmd) in cmds {
             apply::apply_command(self, *issuer, cmd, events);
         }
+        crate::order_flow::progress(self);
+        systems::patrol::run(self);
         systems::faction::run(self);
         systems::garrison::run(self);
         systems::target::run(self);

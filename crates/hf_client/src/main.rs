@@ -187,7 +187,11 @@ async fn amain(cli: Cli) {
             }
 
             let dt_ms = cli.fixed_dt.unwrap_or((get_frame_time() * 1000.0) as u32);
-            let ticks = app.clock.advance(dt_ms);
+            let ticks = if app.paused {
+                0
+            } else {
+                app.clock.advance(dt_ms)
+            };
             app.view.anim_ms = app.view.anim_ms.wrapping_add(dt_ms);
             events.clear();
             if app.postgame.is_none() {
@@ -246,6 +250,7 @@ async fn amain(cli: Cli) {
                             positions: &app.positions,
                             anim_ms: app.view.anim_ms,
                             reveal_all: app.demo == Demo::Maps,
+                            selected_building: app.selected_building,
                         },
                     );
                 }
@@ -272,6 +277,8 @@ async fn amain(cli: Cli) {
                 app.alerts.draw(&app.camera, vp);
                 if let Some(session) = app.session.as_ref() {
                     hud::draw_hud(session.world(), session.local_player(), &app.selection);
+                    app.queue_panel
+                        .draw(session.world(), session.local_player(), vp);
                     if let Some(def) = app.placement.def {
                         placement::draw_ghost(
                             session.world(),
@@ -295,6 +302,7 @@ async fn amain(cli: Cli) {
                             session.local_player(),
                             &app.selection,
                             selected_building,
+                            &app.hotkeys,
                             vp,
                         )
                     })

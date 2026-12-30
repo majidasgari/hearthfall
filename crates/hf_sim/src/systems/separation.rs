@@ -221,17 +221,22 @@ mod tests {
         let ids = spawn_settlers(&mut world, 12, Pos::new(5500, 5500));
         let to = Pos::new(11_500, 13_500);
         let mut events = Vec::new();
-        world.step(
-            &[(
-                PlayerId(0),
-                Command::Move {
-                    units: ids.clone(),
-                    to,
-                    queue: false,
-                },
-            )],
-            &mut events,
-        );
+        // Individual orders keep one shared destination so this exercises
+        // separation rather than M19 formation slot spreading.
+        let commands: Vec<(PlayerId, Command)> = ids
+            .iter()
+            .map(|&id| {
+                (
+                    PlayerId(0),
+                    Command::Move {
+                        units: vec![id],
+                        to,
+                        queue: false,
+                    },
+                )
+            })
+            .collect();
+        world.step(&commands, &mut events);
         for _ in 0..59 {
             world.step(&[], &mut events);
         }

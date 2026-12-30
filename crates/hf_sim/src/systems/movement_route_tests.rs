@@ -127,9 +127,12 @@ fn unreachable_flow_goal_stops_inside_pocket() {
     let target = Pos::tile_center(tile(16, 11));
     let grid = PassGrid::from_map(&world.map, MoveLayer::Land);
     let mut events = Vec::new();
+    // Per-unit commands keep a shared goal (M19 group moves would spread slots).
+    let commands: Vec<(PlayerId, Command)> =
+        ids.iter().map(|&id| move_command(&[id], target)).collect();
     for tick in 0..100 {
         if tick == 0 {
-            world.step(&[move_command(&ids, target)], &mut events);
+            world.step(&commands, &mut events);
         } else {
             world.step(&[], &mut events);
         }
@@ -193,9 +196,12 @@ fn nine_flow_groups_survive_cache_eviction() {
         groups.push((ids, goal));
     }
     assert_eq!(groups.len(), usize::from(GROUPS));
+    // Per-unit commands keep every unit in a group on the same goal tile so
+    // the movement planner still assigns one flow field per group (M19 group
+    // moves spread units into formation slots).
     let commands: Vec<(PlayerId, Command)> = groups
         .iter()
-        .map(|(ids, goal)| move_command(ids, *goal))
+        .flat_map(|(ids, goal)| ids.iter().map(move |&id| move_command(&[id], *goal)))
         .collect();
     let grid = PassGrid::from_map(&world.map, MoveLayer::Land);
     let mut events = Vec::new();

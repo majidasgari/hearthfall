@@ -66,6 +66,8 @@ fn enter_garrison(world: &mut World, building: EntityId, building_pos: Pos, unit
     }
     unit.saved_order = Some(saved);
     unit.order = Order::Idle;
+    unit.clear_queued_orders();
+    unit.speed_cap = 0;
     unit.garrisoned = Some(building);
     unit.moving = false;
     unit.dest = building_pos;

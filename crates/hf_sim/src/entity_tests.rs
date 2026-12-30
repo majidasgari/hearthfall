@@ -77,6 +77,10 @@ fn entity_postcard_roundtrip() {
             trade_leg: 1,
             slow_ticks: 0,
             slow_permille: 1000,
+            formation: Formation::Line,
+            speed_cap: 0,
+            order_queue: Vec::new(),
+            queued_speed_caps: Vec::new(),
         }),
         ..sample(8, None)
     };
@@ -155,6 +159,10 @@ fn idle_unit_state_is_aggressive_facing_east_with_no_order() {
             trade_leg: 0,
             slow_ticks: 0,
             slow_permille: 1000,
+            formation: Formation::Line,
+            speed_cap: 0,
+            order_queue: Vec::new(),
+            queued_speed_caps: Vec::new(),
         }
     );
     assert_eq!(unit.route, Route::None);

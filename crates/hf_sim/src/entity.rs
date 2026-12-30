@@ -4,7 +4,7 @@ use hf_core::{DefId, EntityId, PlayerId, Pos, Resource, Tile};
 use hf_data::Cost;
 use serde::{Deserialize, Serialize};
 
-use crate::command::{Stance, Target};
+use crate::command::{Formation, Stance, Target};
 
 /// What a unit is currently doing.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +29,20 @@ pub enum Order {
     },
     Repair {
         site: EntityId,
+    },
+    /// Walk back and forth between `a` and `b` until another order.
+    Patrol {
+        a: Pos,
+        b: Pos,
+        going_to_b: bool,
+    },
+    /// Stay near and defend `target`.
+    Guard {
+        target: EntityId,
+    },
+    /// Stay within 1.5 tiles of `target`.
+    Follow {
+        target: EntityId,
     },
 }
 
@@ -206,6 +220,15 @@ pub struct UnitState {
     /// Movement-speed multiplier while slowed, in permille.
     #[serde(default = "default_slow_permille")]
     pub slow_permille: u16,
+    /// Selected group formation for group moves.
+    pub formation: Formation,
+    /// Group-move speed cap in position units per second (0 = none).
+    pub speed_cap: i32,
+    /// FIFO of queued orders (waypoints) that start when the current order ends.
+    pub order_queue: Vec<Order>,
+    /// Speed cap for each queued order, parallel to `order_queue` (0 = no cap).
+    #[serde(default)]
+    pub queued_speed_caps: Vec<i32>,
 }
 
 fn default_slow_permille() -> u16 {
@@ -247,7 +270,37 @@ impl UnitState {
             trade_leg: 0,
             slow_ticks: 0,
             slow_permille: 1000,
+            formation: Formation::Line,
+            speed_cap: 0,
+            order_queue: Vec::new(),
+            queued_speed_caps: Vec::new(),
         }
+    }
+
+    /// Pushes an order and its speed cap (0 = no cap) onto the order queue.
+    pub fn push_queued_order(&mut self, order: Order, speed_cap: i32) {
+        self.order_queue.push(order);
+        self.queued_speed_caps.push(speed_cap);
+    }
+
+    /// Clears all queued orders and their speed caps together.
+    pub fn clear_queued_orders(&mut self) {
+        self.order_queue.clear();
+        self.queued_speed_caps.clear();
+    }
+
+    /// Pops the front queued order together with its speed cap (0 when absent).
+    pub fn pop_queued_order(&mut self) -> Option<(Order, i32)> {
+        if self.order_queue.is_empty() {
+            return None;
+        }
+        let order = self.order_queue.remove(0);
+        let speed_cap = if self.queued_speed_caps.is_empty() {
+            0
+        } else {
+            self.queued_speed_caps.remove(0)
+        };
+        Some((order, speed_cap))
     }
 }
 

@@ -4,7 +4,7 @@ use hf_core::{DefId, EntityId};
 use hf_data::GameData;
 use hf_sim::{BuildingState, PlayerId, Stance, World};
 use macroquad::prelude::{
-    Color, KeyCode, MouseButton, draw_rectangle, draw_rectangle_lines, draw_text, is_key_pressed,
+    Color, KeyCode, MouseButton, draw_rectangle, draw_rectangle_lines, draw_text,
     is_mouse_button_pressed, measure_text, mouse_position,
 };
 
@@ -61,6 +61,7 @@ pub enum PanelAction {
 const HOTKEY_LABELS: [&str; BUTTON_COUNT] = [
     "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H",
 ];
+#[allow(dead_code)]
 const HOTKEYS: [KeyCode; BUTTON_COUNT] = [
     KeyCode::Q,
     KeyCode::W,
@@ -180,6 +181,7 @@ pub fn draw_and_input(
     player: PlayerId,
     selection: &Selection,
     building: Option<EntityId>,
+    hotkeys: &crate::hotkeys::Hotkeys,
     vp: (f32, f32),
 ) -> Vec<PanelAction> {
     let buttons = command_panel_actions::panel_buttons(world, data, player, selection, building);
@@ -190,7 +192,12 @@ pub fn draw_and_input(
     let hovered = button_at(mouse, vp);
     for button in &buttons {
         if let Some(rect) = button_rect(button.slot, vp) {
-            draw_button(rect, button, hovered == Some(button.slot));
+            let action = format!("grid_{}", button.slot);
+            let label = hotkeys.label(&action);
+            let label = label
+                .as_deref()
+                .or_else(|| HOTKEY_LABELS.get(button.slot).copied());
+            draw_button(rect, button, hovered == Some(button.slot), label);
         }
     }
     if let Some(button) = hovered.and_then(|slot| buttons.iter().find(|b| b.slot == slot)) {
@@ -205,7 +212,8 @@ pub fn draw_and_input(
         actions.push(button.action);
     }
     for button in &buttons {
-        if button.enabled && is_key_pressed(HOTKEYS[button.slot]) {
+        let action = format!("grid_{}", button.slot);
+        if button.enabled && hotkeys.pressed(&action) {
             actions.push(button.action);
         }
     }
@@ -213,7 +221,12 @@ pub fn draw_and_input(
 }
 
 /// Draws one button: background, border, centred label and hotkey letter.
-fn draw_button(rect: (f32, f32, f32, f32), button: &PanelButton, hovered: bool) {
+fn draw_button(
+    rect: (f32, f32, f32, f32),
+    button: &PanelButton,
+    hovered: bool,
+    hotkey_label: Option<&str>,
+) {
     let (x, y, width, height) = rect;
     let (background, border) = match (button.enabled, hovered) {
         (true, true) => (BUTTON_BACKGROUND_HOVER, BUTTON_BORDER_HOVER),
@@ -240,7 +253,7 @@ fn draw_button(rect: (f32, f32, f32, f32), button: &PanelButton, hovered: bool) 
         label_size,
         label_color,
     );
-    if let Some(hotkey) = HOTKEY_LABELS.get(button.slot) {
+    if let Some(hotkey) = hotkey_label {
         let hotkey_color = if button.enabled {
             HOTKEY_COLOR
         } else {

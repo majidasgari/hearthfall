@@ -8,6 +8,8 @@ use macroquad::prelude::{
     mouse_position,
 };
 
+use crate::hotkeys::Hotkeys;
+
 use super::common::{
     ACCENT, BACKGROUND, BORDER, BORDER_HOVER, ButtonKind, LABEL_FONT, MUTED, PANEL, PANEL_HOVER,
     READY, Rect, TEXT, append_printable, clip_ellipsis, draw_button, draw_field, draw_heading,
@@ -62,6 +64,8 @@ pub struct LobbyView<'a> {
     pub input: &'a mut String,
     /// Whether the chat input owns the keyboard.
     pub focused: bool,
+    /// Active key bindings; chat submission reads the `chat` action.
+    pub hotkeys: &'a Hotkeys,
 }
 
 /// Screen rectangles of the lobby controls.
@@ -182,6 +186,7 @@ pub fn draw_and_input(view: LobbyView<'_>, vp: (f32, f32)) -> LobbyAction {
         chat,
         input,
         focused,
+        hotkeys,
     } = view;
     let is_host = me == state.host;
     let me_slot = state.slots.get(usize::from(me));
@@ -211,7 +216,7 @@ pub fn draw_and_input(view: LobbyView<'_>, vp: (f32, f32)) -> LobbyAction {
         if is_key_pressed(KeyCode::Backspace) {
             pop_char(input);
         }
-        if (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter))
+        if hotkeys.pressed("chat")
             && let Some(text) = take_chat_input(input)
         {
             action = LobbyAction::Chat(text);

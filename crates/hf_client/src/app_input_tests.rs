@@ -1,6 +1,6 @@
 //! Unit tests for the pointer edge-scroll gate.
 
-use super::edge_axes;
+use crate::app_input::edge_axes;
 
 #[test]
 fn edge_axes_pans_only_at_edges_inside_the_window() {

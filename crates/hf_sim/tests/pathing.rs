@@ -44,15 +44,21 @@ fn choke_world() -> (World, Vec<EntityId>) {
     (world, ids)
 }
 
-fn move_command(ids: &[EntityId]) -> (PlayerId, Command) {
-    (
-        PlayerId(0),
-        Command::Move {
-            units: ids.to_vec(),
-            to: CHOKE_TARGET,
-            queue: false,
-        },
-    )
+/// Individual orders keep one shared destination (M19 group moves spread into
+/// formation slots) so the pathing stress tests still exercise flow fields.
+fn per_unit_moves(ids: &[EntityId], to: Pos) -> Vec<(PlayerId, Command)> {
+    ids.iter()
+        .map(|&id| {
+            (
+                PlayerId(0),
+                Command::Move {
+                    units: vec![id],
+                    to,
+                    queue: false,
+                },
+            )
+        })
+        .collect()
 }
 
 #[test]
@@ -67,7 +73,7 @@ fn one_hundred_settlers_cross_the_choke_point_without_freezing() {
     let mut events = Vec::new();
     for tick in 0..CHOKE_TICKS {
         let commands = if tick == 0 {
-            vec![move_command(&ids)]
+            per_unit_moves(&ids, CHOKE_TARGET)
         } else {
             Vec::new()
         };
@@ -116,7 +122,7 @@ fn choke_scenario_checksums_match_every_100_ticks() {
     let mut events_b = Vec::new();
     for tick in 0..CHOKE_TICKS {
         let commands: Vec<(PlayerId, Command)> = if tick == 0 {
-            vec![move_command(&ids_a)]
+            per_unit_moves(&ids_a, CHOKE_TARGET)
         } else {
             Vec::new()
         };
@@ -159,17 +165,7 @@ fn moving_stacked_settlers_spread_and_stay_idle_after_stop() {
         })
         .collect();
     let mut events = Vec::new();
-    world.step(
-        &[(
-            PlayerId(0),
-            Command::Move {
-                units: ids.clone(),
-                to: STACK_TARGET,
-                queue: false,
-            },
-        )],
-        &mut events,
-    );
+    world.step(&per_unit_moves(&ids, STACK_TARGET), &mut events);
     for _ in 0..59 {
         world.step(&[], &mut events);
     }

@@ -26,6 +26,7 @@ impl App {
         match unit_at_point(session.world(), &self.camera, vp, mouse, owner) {
             Some(id) => {
                 self.selected_building = None;
+                self.selected_buildings.clear();
                 self.selection.click(id, shift);
             }
             None => self.click_select_building(tile, owner, shift),
@@ -44,6 +45,8 @@ impl App {
         } else {
             self.selection.clear();
             self.selection.add(&ids);
+            self.selected_building = None;
+            self.selected_buildings.clear();
         }
     }
 }

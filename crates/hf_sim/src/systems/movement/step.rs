@@ -80,7 +80,13 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
         return;
     };
     let owner = entity.owner;
-    let mut remaining = i64::from((world.speed_of(id) / 20).max(1));
+    let base_speed = world.speed_of(id) / 20;
+    let capped = if unit.speed_cap > 0 {
+        base_speed.min(unit.speed_cap / 20)
+    } else {
+        base_speed
+    };
+    let mut remaining = i64::from(capped.max(1));
     let mut pos = entity.pos;
     let dest = unit.dest;
     let mut route = unit.route;
@@ -173,6 +179,7 @@ pub(super) fn move_unit(world: &mut World, id: EntityId, flows: &[(Tile, u8, Flo
         Some(Outcome::Arrived) => {
             entity.pos = dest;
             finish_trip(unit);
+            unit.speed_cap = 0;
             // An arrived unit is idle here: this is its new post.
             unit.home = dest;
         }
@@ -188,9 +195,10 @@ fn finish_trip(unit: &mut UnitState) {
     unit.path.clear();
     unit.wait_ticks = 0;
     unit.repaths = 0;
-    if matches!(unit.order, Order::Move { .. }) {
+    if matches!(unit.order, Order::Move { .. } | Order::AttackMove { .. }) {
         unit.order = Order::Idle;
     }
+    unit.speed_cap = 0;
 }
 
 /// Direction from this tick's flow fields for `goal` and `layer`, if any.

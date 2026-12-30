@@ -27,6 +27,27 @@ impl App {
         }]);
     }
 
+    /// Queues individual Move orders for the pathing demo so all 100 settlers
+    /// keep the same goal and share one flow field (M19 group moves spread into
+    /// formation slots).
+    pub(crate) fn submit_pathing_move(&mut self, units: Vec<EntityId>, to: Pos) {
+        if units.is_empty() {
+            return;
+        }
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let commands: Vec<Command> = units
+            .into_iter()
+            .map(|id| Command::Move {
+                units: vec![id],
+                to,
+                queue: false,
+            })
+            .collect();
+        session.submit(commands);
+    }
+
     /// Queues the economy demo's scripted Gather commands for the next local bundle.
     pub(crate) fn submit_economy_orders(&mut self) {
         let commands: Vec<Command> = self

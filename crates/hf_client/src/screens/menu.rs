@@ -45,6 +45,7 @@ pub enum MenuAction {
     Host,
     Join(String),
     RefreshLan,
+    Options,
     Quit,
 }
 
@@ -236,6 +237,7 @@ pub fn draw_and_input(state: &mut MenuState, vp: (f32, f32)) -> MenuAction {
                     MenuHit::Host => MenuAction::Host,
                     MenuHit::Join => MenuAction::Join(state.join_address.trim().to_owned()),
                     MenuHit::RefreshLan => MenuAction::RefreshLan,
+                    MenuHit::Options => MenuAction::Options,
                     MenuHit::Quit => MenuAction::Quit,
                     MenuHit::Lan(index) => match state.lan.get(index) {
                         Some((_, address)) => MenuAction::Join(address.trim().to_owned()),

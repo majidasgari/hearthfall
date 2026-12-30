@@ -129,17 +129,22 @@ fn large_equal_goal_group_uses_a_cached_flow_field() {
         })
         .collect();
     let mut events = Vec::new();
-    world.step(
-        &[(
-            PlayerId(0),
-            Command::Move {
-                units: ids.clone(),
-                to: goal,
-                queue: false,
-            },
-        )],
-        &mut events,
-    );
+    // One order per unit keeps every destination equal (M19 group moves spread
+    // into formation slots) so the group still plans a shared flow field.
+    let commands: Vec<(PlayerId, Command)> = ids
+        .iter()
+        .map(|&id| {
+            (
+                PlayerId(0),
+                Command::Move {
+                    units: vec![id],
+                    to: goal,
+                    queue: false,
+                },
+            )
+        })
+        .collect();
+    world.step(&commands, &mut events);
     assert_eq!(world.flows.len(), 1);
     for id in ids {
         let unit = unit_of(&world, id);

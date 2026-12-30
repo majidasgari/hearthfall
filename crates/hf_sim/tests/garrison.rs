@@ -39,15 +39,12 @@ fn tick(world: &mut World, ticks: u32) {
 fn garrison(units: Vec<EntityId>, target: EntityId) -> Command {
     Command::Garrison { units, target }
 }
-
 fn ungarrison(building: EntityId) -> Command {
     Command::Ungarrison { building }
 }
-
 fn town_bell(hall: EntityId, ring: bool) -> Command {
     Command::TownBell { hall, ring }
 }
-
 fn gather(units: Vec<EntityId>, target: EntityId) -> Command {
     Command::Gather {
         units,
@@ -360,7 +357,10 @@ fn dead_hall_ejects_its_garrison_before_removal() {
         .map(|(x, y)| spawn_unit(&mut world, "settler", P0, Tile { x, y }))
         .collect();
     let move_to = Pos::new(3000, 3000);
-    assert!(apply(&mut world, P0, &move_cmd(units.clone(), move_to)));
+    // Individual orders keep one exact move order (M19 group moves spread slots).
+    for &id in &units {
+        assert!(apply(&mut world, P0, &move_cmd(vec![id], move_to)));
+    }
     assert!(apply(&mut world, P0, &garrison(units.clone(), hall)));
     for &id in &units {
         assert_eq!(

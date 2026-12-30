@@ -151,10 +151,17 @@ fn process_unit(
     let base_attack = world.unit_stat(owner, def, Stat::Attack);
     let reload = reload_ticks(world, owner, def);
 
-    let requested = stored_target.or(match order {
+    let explicit_attack = match order {
         Order::Attack { target } => Some(target),
         _ => None,
-    });
+    };
+    // NoAttack may only fight a target named by an explicit Attack order; a
+    // stale stored target must never be used for any other order.
+    let requested = if stance::may_acquire(unit_stance) {
+        stored_target.or(explicit_attack)
+    } else {
+        explicit_attack
+    };
     let resolved = requested.and_then(|target_id| {
         let (target_pos, target_radius) = resolve_target(world, owner, target_id)?;
         Some((target_id, target_pos, target_radius))

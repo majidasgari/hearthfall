@@ -1,5 +1,5 @@
 ## Current task
-Phase 19 (M18 Victory and modes, tasks 18.1–18.3) done — next: phase 20
+Phase 20 (M19 Controls, tasks 19.1–19.4) done — next: phase 21
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -101,6 +101,13 @@ Phase 19 (M18 Victory and modes, tasks 18.1–18.3) done — next: phase 20
 - 18.1–18.3 — phase 19 review fixes (round 1): Conquest tracks participating slots (`World.participants`, marked on spawn/building and live entities; eliminates every active participant without a force, ends a draw when all are eliminated, preserves single-participant/empty test worlds), hold counters no longer credit 20 ticks at tick 0 (Monument/Relics/Hilltop win exactly at 12 000/12 000/3 600), `SimEvent::Dealt` carries `by: PlayerId` so projectile/tower/splash damage and kills are attributed to the true owner (stale attacker entries overwritten), Hilltop ignores allied players when contesting, `PostGameData::draw(&self, hover)` added and called from the client, and Cheat 3 reuses `research::apply_normal` HP deltas and emits `ResearchDone` events; tests added in `victory.rs`, `stats.rs`, `cheats.rs` and `postgame.rs` — hermes
 - 18.1–18.3 — phase 19 review fixes (round 2): split `tests/victory.rs` into `victory.rs` + `victory_conquest.rs` + `victory_support/mod.rs` (15 tests preserved), moved building geometry helpers from `world.rs` to `world_default.rs`, moved projectile pierce/damage helpers to `systems/projectile_helpers.rs`, and removed the dead `_player_id` stub from `app_postgame.rs` — hermes
 
+- 19.1 — formations: `UnitState.formation` + group Move/AttackMove slot math in `systems/formation.rs` (Line/Box/Staggered/Flank, 900 spacing, slowest-unit `speed_cap` applied in `movement/step.rs`); `SetFormation` stored per unit — hermes
+- 19.2 — patrol, guard, follow and waypoint queues: `Order::{Patrol,Guard,Follow}`, FIFO `UnitState.order_queue` with `queue` flag on Move/AttackMove/Attack/Gather/Build/Repair and Stop clearing it, `systems/patrol.rs` flips patrols/guards/follows, `tests/orders.rs` — hermes
+- 19.3 — hotkey editor: `hotkeys.rs` TOML bindings table with defaults for every action, load/save at `~/.config/hearthfall/hotkeys.toml`, duplicate rejection, scrollable `screens/options.rs` hotkey page with capture and reset; app/command panel/lobby chat read bindings through `Hotkeys`; `tests/hotkeys.rs` — hermes
+- 19.4 — quality of life: `ui/queue_panel.rs` global production overlay (Tab), shift-click multi-building training spread, 48-segment range outlines for a single selected ranged unit and selected towers in `render/entities.rs`, `--demo qol` screenshot `docs/screenshots/phase20.png` — hermes
+- 19.1–19.4 — kept every `.rs` file under 400 lines; pathing/fog/garrison tests updated only for M19 group-formation slot spreading (per-unit orders where a shared goal is the behavior under test); added `docs/DECISIONS.md` entries for slot/guard/queue/hotkey choices — hermes
+- 19.1–19.4 — phase 20 review fixes (round 1): non-queued `Attack` clears the order queue, queued group moves carry the slowest-unit `speed_cap` in a parallel `queued_speed_caps` vector, garrison/transport entry clears queue and cap while `progress` skips garrisoned/deploying units, field one-worker validation is shared across active and queued `Gather` orders, guard acquisition honors `stance::may_acquire` and combat gates stored targets under `NoAttack`, lobby chat submission reads `hotkeys.pressed("chat")`, and `apply_tests` restores exact formation-slot `Move { to }` assertions; new tests in `tests/queue_fixes.rs`, `tests/garrison_queue.rs`, `tests/guard_stance.rs` — hermes
+
 ## Blocked
 
 ## Known bugs
@@ -156,3 +163,6 @@ cargo test -p hf_mapgen
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo maps --map great_lake --players 4 --size 168 --frames 20 --screenshot docs/screenshots/phase17.png
 cargo test -p hf_sim --test victory --test modes --test stats --test cheats
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo postgame --frames 20 --screenshot docs/screenshots/phase19.png
+cargo test -p hf_sim --test orders
+cargo test -p hf_client --test hotkeys
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo qol --frames 60 --fixed-dt 50 --screenshot docs/screenshots/phase20.png

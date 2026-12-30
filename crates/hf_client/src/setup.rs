@@ -81,6 +81,10 @@ pub fn demo_camera(demo: Demo, map: &Map) -> Camera {
                 zoom: TECH_ZOOM,
             }
         }
+        Demo::Qol => {
+            let (x, y) = pos_to_iso(15_000, 13_000);
+            Camera { x, y, zoom: 1.0 }
+        }
         Demo::Fog => {
             let (x, y) = pos_to_iso(FOG_FOCUS_X, FOG_FOCUS_Y);
             Camera {

@@ -5,10 +5,9 @@ use hf_sim::{Map, SimEvent};
 use macroquad::prelude::*;
 
 use crate::app_battle_glue::BattleState;
-use crate::app_input::edge_axes;
 use crate::camera::Camera;
 use crate::client_session::{ClientSession, SessionStep};
-use crate::iso::pos_to_iso;
+use crate::hotkeys::Hotkeys;
 use crate::placement::Placement;
 use crate::render::entities::{EntityView, Positions};
 use crate::selection::Selection;
@@ -18,14 +17,15 @@ use crate::setup::{
 };
 use crate::timing::FixedClock;
 use crate::ui::alerts::Alerts;
+use crate::ui::queue_panel::QueuePanel;
 
 pub use crate::demo_map::Demo;
 use crate::demo_map::demo_map as build_demo_map;
 
 /// Iso units per second for WASD and arrow-key panning (before the zoom division).
-const PAN_SPEED: f32 = 600.0;
+pub(crate) const PAN_SPEED: f32 = 600.0;
 /// Iso units per second for edge scrolling (before the zoom division).
-const EDGE_SCROLL_SPEED: f32 = 400.0;
+pub(crate) const EDGE_SCROLL_SPEED: f32 = 400.0;
 /// Mouse travel in pixels that turns a left click into a box-selection drag.
 pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
 
@@ -43,10 +43,12 @@ pub struct App {
     pub selection: Selection,
     /// The own complete building selected by a map click, if any.
     pub selected_building: Option<EntityId>,
+    /// Own complete buildings selected for shift-click multi-building training.
+    pub selected_buildings: Vec<EntityId>,
     pub positions: Positions,
     pub view: EntityView,
     /// Previous mouse position while the middle button drags the camera.
-    drag_prev: Option<(f32, f32)>,
+    pub(crate) drag_prev: Option<(f32, f32)>,
     /// Where the current left-button drag started.
     pub(crate) select_drag: Option<(f32, f32)>,
     pub(crate) scripted_first: bool,
@@ -88,6 +90,16 @@ pub struct App {
     pub timeline: Vec<(u32, [u32; 8])>,
     /// Post-game screen data once the match has ended.
     pub postgame: Option<crate::screens::postgame::PostGameData>,
+    /// Rebinnable keyboard shortcuts (M19).
+    pub hotkeys: Hotkeys,
+    /// Global production queue overlay toggle (M19 QoL).
+    pub queue_panel: QueuePanel,
+    /// Paused by the pause hotkey.
+    pub paused: bool,
+    /// Round-robin cursor for idle unit cycling.
+    pub idle_cursor: usize,
+    /// The QoL demo's hall used by the scripted training queue.
+    pub(crate) qol_hall: Option<EntityId>,
 }
 
 impl App {
@@ -121,6 +133,8 @@ impl App {
         let mut battle_army = Vec::new();
         let mut support = crate::app_support::SupportState::default();
         let mut faction = crate::app_faction::FactionState::default();
+        let mut qol_hall = None;
+        let mut selection = Selection::default();
         let postgame = (demo == Demo::Postgame).then(crate::app_postgame::demo_data);
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
@@ -164,6 +178,14 @@ impl App {
                 faction = setup.state;
                 (Some(setup.session), Vec::new(), Vec::new())
             }
+            Demo::Qol => {
+                let setup = crate::app_qol::qol_setup();
+                qol_hall = setup.hall;
+                if let Some(id) = setup.ranged {
+                    selection.add(&[id]);
+                }
+                (Some(setup.session), Vec::new(), Vec::new())
+            }
             _ => (None, Vec::new(), Vec::new()),
         };
         let session = if map_session.is_some() {
@@ -177,6 +199,10 @@ impl App {
         }
         camera.clamp_to_map(&map, (0.0, 0.0));
         let selected_building = if demo == Demo::Tech { tech_hall } else { None };
+        let selected_buildings = selected_building.into_iter().collect();
+        let (hotkeys, _) = Hotkeys::load();
+        let mut queue_panel = QueuePanel::new();
+        queue_panel.open = demo == Demo::Qol;
         Self {
             demo,
             clock: FixedClock::new(),
@@ -185,8 +211,9 @@ impl App {
             hover: None,
             selected: None,
             session,
-            selection: Selection::default(),
+            selection,
             selected_building,
+            selected_buildings,
             positions: Positions::default(),
             view: EntityView { anim_ms: 0 },
             drag_prev: None,
@@ -216,116 +243,17 @@ impl App {
             map_summary,
             timeline: Vec::new(),
             postgame,
+            hotkeys,
+            queue_panel,
+            paused: false,
+            idle_cursor: 0,
+            qol_hall,
         }
     }
 
     /// Builds one of the deterministic demo maps.
     pub fn demo_map(demo: Demo) -> Map {
         build_demo_map(demo)
-    }
-
-    /// Handles keyboard, edge, middle-drag, wheel, selection and order input.
-    pub fn handle_input(&mut self, vp: (f32, f32)) {
-        let dt = get_frame_time();
-        let zoom = self.camera.zoom;
-        let mouse = mouse_position();
-
-        if is_key_pressed(KeyCode::Space)
-            && let Some(pos) = self.alerts.last_position()
-        {
-            let (x, y) = pos_to_iso(pos.x, pos.y);
-            self.camera.x = x;
-            self.camera.y = y;
-        }
-        if is_key_pressed(KeyCode::H) {
-            self.focus_home(vp);
-        }
-        if self.handle_minimap_click(mouse, vp) {
-            return;
-        }
-
-        if self.placement.def.is_some() {
-            self.handle_placement_input(mouse, vp);
-            return;
-        }
-
-        let mut axis_x = 0.0;
-        let mut axis_y = 0.0;
-        if is_key_down(KeyCode::A) || is_key_down(KeyCode::Left) {
-            axis_x -= 1.0;
-        }
-        if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) {
-            axis_x += 1.0;
-        }
-        if is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) {
-            axis_y -= 1.0;
-        }
-        if is_key_down(KeyCode::S) || is_key_down(KeyCode::Down) {
-            axis_y += 1.0;
-        }
-        if axis_x != 0.0 || axis_y != 0.0 {
-            let step = PAN_SPEED * dt / zoom;
-            self.camera.pan_iso(axis_x * step, axis_y * step);
-            self.camera.clamp_to_map(&self.map, vp);
-        }
-
-        let (edge_x, edge_y) = edge_axes(mouse, vp);
-        if edge_x != 0.0 || edge_y != 0.0 {
-            let step = EDGE_SCROLL_SPEED * dt / zoom;
-            self.camera.pan_iso(edge_x * step, edge_y * step);
-            self.camera.clamp_to_map(&self.map, vp);
-        }
-
-        if is_mouse_button_down(MouseButton::Middle) {
-            if let Some(prev) = self.drag_prev {
-                let dx = mouse.0 - prev.0;
-                let dy = mouse.1 - prev.1;
-                self.camera.pan_iso(-dx / zoom, -dy / zoom);
-                self.camera.clamp_to_map(&self.map, vp);
-            }
-            self.drag_prev = Some(mouse);
-        } else {
-            self.drag_prev = None;
-        }
-
-        let (_, wheel_y) = mouse_wheel();
-        if wheel_y != 0.0 {
-            self.camera.zoom_at(mouse, vp, 1.0 + 0.1 * wheel_y);
-            self.camera.clamp_to_map(&self.map, vp);
-        }
-
-        let tile = self.camera.tile_under(mouse, vp);
-        self.hover = self.map.in_bounds(tile).then_some(tile);
-        self.place_ping();
-
-        // A click on the command grid is handled by the panel, not by selection.
-        let over_panel = self.panel_pointer_blocked(mouse, vp);
-        let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        if !over_panel {
-            if is_mouse_button_pressed(MouseButton::Left) {
-                self.select_drag = Some(mouse);
-            }
-            if is_mouse_button_released(MouseButton::Left)
-                && let Some(start) = self.select_drag.take()
-            {
-                let dx = mouse.0 - start.0;
-                let dy = mouse.1 - start.1;
-                if dx * dx + dy * dy >= DRAG_THRESHOLD * DRAG_THRESHOLD {
-                    let rect = (
-                        start.0.min(mouse.0),
-                        start.1.min(mouse.1),
-                        start.0.max(mouse.0),
-                        start.1.max(mouse.1),
-                    );
-                    self.box_select(rect, vp, shift);
-                } else {
-                    self.click_select(mouse, tile, vp, shift);
-                }
-            }
-            if is_mouse_button_pressed(MouseButton::Right) {
-                self.order_move(mouse, vp);
-            }
-        }
     }
 
     /// Runs one simulation tick, including the scripted match/pathing demo triggers.
@@ -354,7 +282,7 @@ impl App {
         if self.demo == Demo::Pathing && !self.scripted_first && turn == 0 && tick_in_turn == 0 {
             self.scripted_first = true;
             self.selection.add(&self.settler_ids);
-            self.submit_move(self.settler_ids.clone(), PATHING_TARGET);
+            self.submit_pathing_move(self.settler_ids.clone(), PATHING_TARGET);
         }
         // First tick of turn 0 for economy: script the five gather groups.
         if self.demo == Demo::Economy && !self.scripted_first && turn == 0 && tick_in_turn == 0 {
@@ -369,6 +297,7 @@ impl App {
         self.script_siege(turn, tick_in_turn);
         self.script_naval(turn, tick_in_turn);
         self.script_support(turn, tick_in_turn);
+        self.script_qol(turn, tick_in_turn);
 
         let Some(session) = self.session.as_mut() else {
             return;

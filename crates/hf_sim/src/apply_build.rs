@@ -26,6 +26,7 @@ pub(crate) fn build_command(
     units: &[EntityId],
     def: DefId,
     tile: Tile,
+    queue: bool,
 ) -> bool {
     let Some(building_def) = world.data.building(def) else {
         return false;
@@ -67,7 +68,13 @@ pub(crate) fn build_command(
     let site_pos = world.entities.get(site).map_or(Pos::default(), |e| e.pos);
     for id in builders {
         if let Some(unit) = unit_mut(world, id) {
-            start_work(unit, Order::Build { site }, site_pos);
+            if queue {
+                unit.push_queued_order(Order::Build { site }, 0);
+            } else {
+                unit.clear_queued_orders();
+                unit.speed_cap = 0;
+                start_work(unit, Order::Build { site }, site_pos);
+            }
         }
     }
     true
@@ -79,6 +86,7 @@ pub(crate) fn repair_command(
     issuer: PlayerId,
     units: &[EntityId],
     target: EntityId,
+    queue: bool,
 ) -> bool {
     let Some(building) = world.entities.get(target) else {
         return false;
@@ -99,7 +107,13 @@ pub(crate) fn repair_command(
     }
     for id in workers {
         if let Some(unit) = unit_mut(world, id) {
-            start_work(unit, Order::Repair { site: target }, target_pos);
+            if queue {
+                unit.push_queued_order(Order::Repair { site: target }, 0);
+            } else {
+                unit.clear_queued_orders();
+                unit.speed_cap = 0;
+                start_work(unit, Order::Repair { site: target }, target_pos);
+            }
         }
     }
     true
@@ -195,44 +209,6 @@ pub(crate) fn train_command(
         changed = true;
     }
     changed
-}
-
-/// `CancelQueue`: removes one queued item and refunds its full cost.
-pub(crate) fn cancel_queue_command(
-    world: &mut World,
-    issuer: PlayerId,
-    building: EntityId,
-    slot: u16,
-) -> bool {
-    let item = {
-        let Some(entity) = world.entities.get(building) else {
-            return false;
-        };
-        if entity.owner != issuer {
-            return false;
-        }
-        let Some(state) = entity.building.as_ref() else {
-            return false;
-        };
-        let Some(item) = state.queue.get(usize::from(slot)).copied() else {
-            return false;
-        };
-        item
-    };
-    let cost = item.paid;
-    if let Some(player) = world.players.get_mut(issuer.index()) {
-        for resource in COMPONENTS {
-            player.resources[resource.index()] += cost.get(resource);
-        }
-    }
-    if let Some(state) = world
-        .entities
-        .get_mut(building)
-        .and_then(|entity| entity.building.as_mut())
-    {
-        state.queue.remove(usize::from(slot));
-    }
-    true
 }
 
 /// `SetRally`: stores a rally target on an own building.

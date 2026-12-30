@@ -79,7 +79,7 @@ fn gather_sets_the_order_and_stop_or_move_clears_it() {
     assert_eq!(unit.route, Route::None);
     assert!(unit.path.is_empty());
 
-    // A new Gather followed by Move also drops the gather cycle; queue is ignored.
+    // A queued Move becomes a waypoint without disturbing the current Gather.
     assert!(gather(&mut world, PlayerId(0), vec![settler], bush));
     let mut events = Vec::new();
     assert!(apply_command(
@@ -93,12 +93,33 @@ fn gather_sets_the_order_and_stop_or_move_clears_it() {
         &mut events,
     ));
     let unit = unit_of(&world, settler);
+    assert_eq!(unit.order, Order::Gather { target: bush });
+    assert!(unit.gather.is_some());
+    assert_eq!(
+        unit.order_queue,
+        vec![Order::Move {
+            to: Pos::new(4000, 4000)
+        }]
+    );
+    // A non-queued Move replaces Gather and drops the gather cycle.
+    assert!(apply_command(
+        &mut world,
+        PlayerId(0),
+        &Command::Move {
+            units: vec![settler],
+            to: Pos::new(4000, 4000),
+            queue: false,
+        },
+        &mut events,
+    ));
+    let unit = unit_of(&world, settler);
     assert_eq!(
         unit.order,
         Order::Move {
             to: Pos::new(4000, 4000)
         }
     );
+    assert!(unit.order_queue.is_empty());
     assert!(unit.gather.is_none());
     assert!(unit.moving);
 }

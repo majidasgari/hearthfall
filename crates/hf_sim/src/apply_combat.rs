@@ -2,7 +2,7 @@
 
 use hf_core::{EntityId, PlayerId, Pos};
 
-use crate::entity::{Order, Route};
+use crate::entity::Order;
 use crate::world::World;
 
 /// `Attack`: every owned live unit in `units` attacks `target` until it dies.
@@ -14,6 +14,7 @@ pub fn attack_command(
     issuer: PlayerId,
     units: &[EntityId],
     target: EntityId,
+    queue: bool,
 ) -> bool {
     let Some(target_entity) = world.entities.get(target) else {
         return false;
@@ -23,33 +24,19 @@ pub fn attack_command(
     }
     let mut changed = false;
     for &id in units {
-        let Some(entity) = world.entities.get_mut(id) else {
+        let Some((owner, def)) = world
+            .entities
+            .get(id)
+            .map(|entity| (entity.owner, entity.def))
+        else {
             continue;
         };
-        if entity.owner != issuer {
+        if owner != issuer || world.data.unit(def).is_none() {
             continue;
         }
-        let pos = entity.pos;
-        let Some(unit) = entity.unit.as_mut() else {
-            continue;
-        };
-        if world.data.unit(entity.def).is_none() {
-            continue;
+        if crate::order_flow::queue_or_apply(world, id, Order::Attack { target }, queue) {
+            changed = true;
         }
-        unit.order = Order::Attack { target };
-        unit.target = Some(target);
-        unit.dest = pos;
-        unit.moving = false;
-        unit.route = Route::None;
-        unit.path.clear();
-        unit.gather = None;
-        unit.wait_ticks = 0;
-        unit.repaths = 0;
-        unit.convert_progress = 0;
-        unit.trade_home = None;
-        unit.trade_far = None;
-        unit.trade_leg = 0;
-        changed = true;
     }
     changed
 }
@@ -61,37 +48,9 @@ pub fn attack_move_command(
     issuer: PlayerId,
     units: &[EntityId],
     to: Pos,
+    queue: bool,
 ) -> bool {
-    let mut changed = false;
-    for &id in units {
-        let Some(entity) = world.entities.get_mut(id) else {
-            continue;
-        };
-        if entity.owner != issuer {
-            continue;
-        }
-        let Some(unit) = entity.unit.as_mut() else {
-            continue;
-        };
-        if world.data.unit(entity.def).is_none() {
-            continue;
-        }
-        unit.order = Order::AttackMove { to };
-        unit.target = None;
-        unit.dest = to;
-        unit.moving = true;
-        unit.route = Route::None;
-        unit.path.clear();
-        unit.gather = None;
-        unit.wait_ticks = 0;
-        unit.repaths = 0;
-        unit.convert_progress = 0;
-        unit.trade_home = None;
-        unit.trade_far = None;
-        unit.trade_leg = 0;
-        changed = true;
-    }
-    changed
+    crate::apply_orders::move_command(world, issuer, units, to, queue, true)
 }
 
 #[cfg(test)]

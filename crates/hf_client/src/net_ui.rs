@@ -24,7 +24,7 @@ pub fn handle_chat_input(app: &mut App, input: &mut String, focused: &mut bool) 
         return;
     }
     if !*focused {
-        if is_key_pressed(KeyCode::Enter) {
+        if app.hotkeys.pressed("chat") {
             *focused = true;
         }
         return;
@@ -42,7 +42,7 @@ pub fn handle_chat_input(app: &mut App, input: &mut String, focused: &mut bool) 
     if is_key_pressed(KeyCode::Backspace) {
         input.pop();
     }
-    if is_key_pressed(KeyCode::Enter) {
+    if app.hotkeys.pressed("chat") {
         let text = input.trim().to_owned();
         input.clear();
         *focused = false;

@@ -126,6 +126,56 @@ fn frame_index_and_key_follow_the_animation_tables() {
 }
 
 #[test]
+fn patrol_follow_and_guard_pick_move_and_idle_frames() {
+    let target = EntityId {
+        index: 4,
+        generation: 1,
+    };
+    let patrol = Order::Patrol {
+        a: Pos::new(0, 0),
+        b: Pos::new(1000, 0),
+        going_to_b: true,
+    };
+    assert_eq!(frame_index(patrol, 0), ("move", 0));
+    assert_eq!(frame_index(patrol, 90), ("move", 1));
+    assert_eq!(frame_index(Order::Follow { target }, 180), ("move", 2));
+    assert_eq!(frame_index(Order::Guard { target }, 0), ("idle", 0));
+    assert_eq!(frame_index(Order::Guard { target }, 120), ("idle", 1));
+}
+
+#[test]
+fn range_circle_has_48_closed_segments_and_scales_with_zoom() {
+    let center = Pos::new(500, 500);
+    let vp = (800.0, 600.0);
+    let (ix, iy) = pos_to_iso(center.x, center.y);
+    // Largest iso-space stretch of a 4000-unit circle is sqrt(0.002048).
+    let unit_max = 0.002_048_f32.sqrt();
+    let mut previous_max = 0.0_f32;
+    for zoom in [0.5_f32, 1.0, 2.0] {
+        let cam = Camera { x: ix, y: iy, zoom };
+        let points = range_circle_points(center, 4000, &cam, vp);
+        assert_eq!(points.len(), 49);
+        assert_eq!(points[0], points[48]);
+        let mid = cam.screen_of((ix, iy), vp);
+        let mut max_dist = 0.0_f32;
+        for (x, y) in &points {
+            let dist = ((x - mid.0).powi(2) + (y - mid.1).powi(2)).sqrt();
+            max_dist = max_dist.max(dist);
+        }
+        let expected = 4000.0 * unit_max * zoom;
+        assert!(
+            (max_dist - expected).abs() < 0.2,
+            "zoom {zoom}: max {max_dist}, expected {expected}"
+        );
+        assert!((points[0].0 - mid.0).abs() > 0.0);
+        if previous_max > 0.0 {
+            assert!((max_dist / previous_max - 2.0).abs() < 0.01);
+        }
+        previous_max = max_dist;
+    }
+}
+
+#[test]
 fn health_fraction_is_clamped_and_guards_zero_max() {
     assert_eq!(health_fraction(30, 30), 1.0);
     assert_eq!(health_fraction(15, 30), 0.5);
@@ -171,7 +221,9 @@ fn ship_draw_position_comes_from_positions_interpolation() {
             .any(|tag| tag == "ship")
     );
     let start = Pos::new(2000, 3000);
-    let id = world.spawn_unit(def, PlayerId(0), start).expect("ship spawns");
+    let id = world
+        .spawn_unit(def, PlayerId(0), start)
+        .expect("ship spawns");
     let entity = world.entities.get(id).expect("live").clone();
     assert!(!unit_hidden(&entity));
     let mut interp = Positions::default();

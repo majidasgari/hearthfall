@@ -1,8 +1,9 @@
 //! Command validation and application.
 
-use hf_core::{EntityId, PlayerId, Pos};
+use hf_core::{EntityId, PlayerId};
 
 use crate::apply_build::{build_command, repair_command, set_rally_command, train_command};
+use crate::apply_orders as orders;
 use crate::command::Command;
 use crate::entity::{GatherPhase, GatherState, Order, Route};
 use crate::event::SimEvent;
@@ -25,18 +26,33 @@ pub fn apply_command(
     }
     match cmd {
         Command::Delete { entity } => delete_entity(world, issuer, *entity, events),
-        Command::Move { units, to, .. } => order_units(world, issuer, units, Some(*to)),
-        Command::Attack { units, target, .. } => {
-            crate::apply_combat::attack_command(world, issuer, units, *target)
+        Command::Move { units, to, queue } => {
+            orders::move_command(world, issuer, units, *to, *queue, false)
         }
-        Command::AttackMove { units, to, .. } => {
-            crate::apply_combat::attack_move_command(world, issuer, units, *to)
+        Command::Attack {
+            units,
+            target,
+            queue,
+        } => crate::apply_combat::attack_command(world, issuer, units, *target, *queue),
+        Command::AttackMove { units, to, queue } => {
+            crate::apply_combat::attack_move_command(world, issuer, units, *to, *queue)
         }
-        Command::Gather { units, target, .. } => gather_units(world, issuer, units, *target),
+        Command::Gather {
+            units,
+            target,
+            queue,
+        } => gather_units(world, issuer, units, *target, *queue),
         Command::Build {
-            units, def, tile, ..
-        } => build_command(world, issuer, units, *def, *tile),
-        Command::Repair { units, target, .. } => repair_command(world, issuer, units, *target),
+            units,
+            def,
+            tile,
+            queue,
+        } => build_command(world, issuer, units, *def, *tile, *queue),
+        Command::Repair {
+            units,
+            target,
+            queue,
+        } => repair_command(world, issuer, units, *target, *queue),
         Command::Train {
             building,
             def,
@@ -51,7 +67,13 @@ pub fn apply_command(
         Command::Research { building, def } => {
             crate::apply_research::research_command(world, issuer, *building, *def)
         }
-        Command::Stop { units } => order_units(world, issuer, units, None),
+        Command::Stop { units } => orders::stop_command(world, issuer, units),
+        Command::Patrol { units, to } => orders::patrol_command(world, issuer, units, *to),
+        Command::Guard { units, target } => orders::guard_command(world, issuer, units, *target),
+        Command::Follow { units, target } => orders::follow_command(world, issuer, units, *target),
+        Command::SetFormation { units, formation } => {
+            orders::set_formation_command(world, issuer, units, *formation)
+        }
         Command::SetStance { units, stance } => set_stance(world, issuer, units, *stance),
         Command::Garrison { units, target } => {
             crate::systems::garrison::garrison_command(world, issuer, units, *target)
@@ -73,7 +95,6 @@ pub fn apply_command(
         }
         Command::Resign => crate::apply_rules::resign(world, issuer, events),
         Command::Cheat { .. } => crate::apply_rules::cheat(world, issuer, cmd, events),
-        _ => false,
     }
 }
 /// `Deploy`: toggles deployment for the Great Sling (units whose def `special`
@@ -158,62 +179,18 @@ fn set_stance(
     changed
 }
 
-/// Gives every owned unit in `units` the given order, returning whether at least one changed.
-///
-/// Duplicate ids are harmless; unknown, stale, other-owner and non-unit ids are ignored.
-/// `None` means stop/idle.
-fn order_units(world: &mut World, issuer: PlayerId, units: &[EntityId], to: Option<Pos>) -> bool {
-    let mut changed = false;
-    for &id in units {
-        let Some(entity) = world.entities.get_mut(id) else {
-            continue;
-        };
-        if entity.owner != issuer {
-            continue;
-        }
-        let pos = entity.pos;
-        let Some(unit) = entity.unit.as_mut() else {
-            continue;
-        };
-        match to {
-            Some(to) => {
-                unit.order = Order::Move { to };
-                unit.target = None;
-                unit.dest = to;
-                unit.moving = true;
-                unit.route = Route::None;
-                unit.path.clear();
-                unit.gather = None;
-                unit.wait_ticks = 0;
-                unit.repaths = 0;
-                crate::apply_support::clear_support(unit);
-            }
-            None => {
-                // Stop resets the routing state to idle; stance and facing are kept.
-                unit.order = Order::Idle;
-                unit.target = None;
-                unit.home = pos;
-                unit.dest = pos;
-                unit.moving = false;
-                unit.route = Route::None;
-                unit.path.clear();
-                unit.gather = None;
-                unit.wait_ticks = 0;
-                unit.repaths = 0;
-                crate::apply_support::clear_support(unit);
-            }
-        }
-        changed = true;
-    }
-    changed
-}
-
 /// Orders every owned unit in `units` to gather from the resource entity `target`.
 ///
 /// The target must be live and carry resource state. A `field` node accepts only one
 /// worker: if any other unit already has `Order::Gather { target }` the command is
 /// ignored for that unit (every other unit id in `units` still gets its order).
-fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target: EntityId) -> bool {
+fn gather_units(
+    world: &mut World,
+    issuer: PlayerId,
+    units: &[EntityId],
+    target: EntityId,
+    queue: bool,
+) -> bool {
     let Some(target_entity) = world.entities.get(target) else {
         return false;
     };
@@ -261,12 +238,16 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
             if !valid {
                 continue;
             }
-            let Some(entity) = world.entities.get_mut(id) else {
+            let Some(unit) = world.entities.get_mut(id).and_then(|e| e.unit.as_mut()) else {
                 continue;
             };
-            let Some(unit) = entity.unit.as_mut() else {
+            if queue {
+                unit.push_queued_order(Order::Gather { target }, 0);
+                changed = true;
                 continue;
-            };
+            }
+            unit.clear_queued_orders();
+            unit.speed_cap = 0;
             unit.order = Order::Gather { target };
             unit.target = None;
             unit.gather = Some(GatherState {
@@ -299,7 +280,7 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
     let is_relic = node_def.key == "relic";
     let mut changed = false;
     for &id in units {
-        if is_field && has_other_gatherer(world, id, target) {
+        if is_field && crate::order_flow::has_other_gatherer(world, id, target) {
             continue;
         }
         let Some((owner, def)) = world
@@ -331,12 +312,16 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
         } else if !crate::gather_rules::can_gather(unit_def, node_def) {
             continue;
         }
-        let Some(entity) = world.entities.get_mut(id) else {
+        let Some(unit) = world.entities.get_mut(id).and_then(|e| e.unit.as_mut()) else {
             continue;
         };
-        let Some(unit) = entity.unit.as_mut() else {
+        if queue {
+            unit.push_queued_order(Order::Gather { target }, 0);
+            changed = true;
             continue;
-        };
+        }
+        unit.clear_queued_orders();
+        unit.speed_cap = 0;
         unit.order = Order::Gather { target };
         unit.target = None;
         unit.gather = Some(GatherState {
@@ -355,17 +340,6 @@ fn gather_units(world: &mut World, issuer: PlayerId, units: &[EntityId], target:
         changed = true;
     }
     changed
-}
-
-/// True when a unit other than `except` already gathers `target`.
-fn has_other_gatherer(world: &World, except: EntityId, target: EntityId) -> bool {
-    world.entities.iter().any(|entity| {
-        entity.id != except
-            && entity
-                .unit
-                .as_ref()
-                .is_some_and(|unit| unit.order == Order::Gather { target })
-    })
 }
 
 fn delete_entity(

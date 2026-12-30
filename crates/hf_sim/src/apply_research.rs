@@ -105,8 +105,46 @@ pub(crate) fn cancel_command(
     if slot == 0 && research_active {
         cancel_research(world, issuer, building)
     } else {
-        crate::apply_build::cancel_queue_command(world, issuer, building, slot)
+        cancel_queue_command(world, issuer, building, slot)
     }
+}
+
+/// `CancelQueue`: removes one queued item and refunds its full cost.
+pub(crate) fn cancel_queue_command(
+    world: &mut World,
+    issuer: PlayerId,
+    building: EntityId,
+    slot: u16,
+) -> bool {
+    let item = {
+        let Some(entity) = world.entities.get(building) else {
+            return false;
+        };
+        if entity.owner != issuer {
+            return false;
+        }
+        let Some(state) = entity.building.as_ref() else {
+            return false;
+        };
+        let Some(item) = state.queue.get(usize::from(slot)).copied() else {
+            return false;
+        };
+        item
+    };
+    let cost = item.paid;
+    if let Some(player) = world.players.get_mut(issuer.index()) {
+        for resource in COMPONENTS {
+            player.resources[resource.index()] += cost.get(resource);
+        }
+    }
+    if let Some(state) = world
+        .entities
+        .get_mut(building)
+        .and_then(|entity| entity.building.as_mut())
+    {
+        state.queue.remove(usize::from(slot));
+    }
+    true
 }
 
 /// Cancels the research in progress at an own building and refunds its cost.

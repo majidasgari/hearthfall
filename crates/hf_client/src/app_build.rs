@@ -3,7 +3,7 @@
 use hf_core::{EntityId, PlayerId, Pos, TILE_POS, Tile, clamp_i32};
 use hf_sim::Command;
 use macroquad::prelude::{
-    KeyCode, MouseButton, is_key_pressed, is_mouse_button_pressed, is_mouse_button_released,
+    MouseButton, is_key_down, is_mouse_button_pressed, is_mouse_button_released,
 };
 
 use crate::app::{App, Demo};
@@ -27,14 +27,12 @@ impl App {
             clamp_i32(py.round() as i32, 0, max_y),
         );
         let units = self.selection.units.clone();
+        let queue = is_key_down(macroquad::prelude::KeyCode::LeftShift)
+            || is_key_down(macroquad::prelude::KeyCode::RightShift);
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        session.submit(vec![Command::Move {
-            units,
-            to,
-            queue: false,
-        }]);
+        session.submit(vec![Command::Move { units, to, queue }]);
     }
 
     /// Left click on the map with no unit under the cursor: select an own
@@ -51,14 +49,31 @@ impl App {
         });
         if let Some(id) = building {
             self.selection.clear();
-            self.selected_building = Some(id);
+            let primary = self.selected_building;
+            let same = primary.is_some_and(|primary| {
+                self.session.as_ref().is_some_and(|session| {
+                    let world = session.world();
+                    let a = world.entities.get(primary).map(|entity| entity.def);
+                    let b = world.entities.get(id).map(|entity| entity.def);
+                    a.is_some() && a == b
+                })
+            });
+            if shift && same {
+                if !self.selected_buildings.contains(&id) {
+                    self.selected_buildings.push(id);
+                }
+            } else {
+                self.selected_building = Some(id);
+                self.selected_buildings = vec![id];
+            }
         } else if !shift {
             self.selection.clear();
             self.selected_building = None;
+            self.selected_buildings.clear();
         }
     }
 
-    /// Drops a selected building that no longer exists.
+    /// Drops selected buildings that no longer exist.
     pub(crate) fn retain_selected_building(&mut self) {
         self.selected_building = self.selected_building.filter(|id| {
             self.session
@@ -66,6 +81,29 @@ impl App {
                 .and_then(|session| session.world().entities.get(*id))
                 .is_some_and(|entity| entity.building.is_some())
         });
+        let Some(primary) = self.selected_building else {
+            self.selected_buildings.clear();
+            return;
+        };
+        let primary_def = self
+            .session
+            .as_ref()
+            .and_then(|session| session.world().entities.get(primary))
+            .map(|entity| entity.def);
+        let world_ids: Vec<EntityId> = self
+            .selected_buildings
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.session.as_ref().is_some_and(|session| {
+                    let world = session.world();
+                    world.entities.get(*id).is_some_and(|entity| {
+                        entity.building.is_some() && Some(entity.def) == primary_def
+                    })
+                })
+            })
+            .collect();
+        self.selected_buildings = world_ids;
     }
 
     /// True when a left click at `mouse` would land on a drawn command-panel button,
@@ -95,7 +133,9 @@ impl App {
         if let Some(session) = self.session.as_ref() {
             self.placement.update(session.world(), tile);
         }
-        if is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right) {
+        let cancel =
+            self.hotkeys.pressed("cancel_build") || is_mouse_button_pressed(MouseButton::Right);
+        if cancel {
             self.placement.cancel();
             return;
         }
