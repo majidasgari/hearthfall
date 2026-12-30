@@ -27,4 +27,4 @@ by the supervisor. Task numbers follow `docs/SPEC.md` §12.
 | 20 | 19.1–19.4 | M19 controls | specs/phase20_m19_controls.md | done `cfd8103` |
 | 21 | 20.1–20.4 | M20 persistence (save, replays, reconnect, spectators) | specs/phase21_m20_persistence.md | done `ada412d` |
 | 22 | 21.1–21.9 | M21 editor and campaign | specs/phase22_m21_editor_campaign.md | done `9bdd0e3` |
-| 23 | 22.1–22.6 | M22 finish | specs/phase23_m22_finish.md | in-review-done |
+| 23 | 22.1–22.6 | M22 finish | specs/phase23_m22_finish.md | done `1219160` |
