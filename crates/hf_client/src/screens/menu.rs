@@ -34,6 +34,8 @@ pub enum MenuHit {
     RefreshLan,
     Lan(usize),
     Options,
+    Load,
+    Replays,
     Quit,
 }
 
@@ -46,6 +48,8 @@ pub enum MenuAction {
     Join(String),
     RefreshLan,
     Options,
+    Load,
+    Replays,
     Quit,
 }
 
@@ -122,6 +126,10 @@ pub struct MenuLayout {
     pub lan_hidden: usize,
     /// "Options" placeholder button.
     pub options: Rect,
+    /// "Load" save browser button.
+    pub load: Rect,
+    /// "Replays" browser button.
+    pub replays: Rect,
     /// "Quit" button.
     pub quit: Rect,
     /// Top of the error line.
@@ -137,14 +145,12 @@ pub fn menu_layout(vp: (f32, f32), lan_count: usize) -> MenuLayout {
     let col = (width - gap) / 2.0;
     let right = left + col + gap;
     let half = (col - 12.0) / 2.0;
-
     let play = ((vp.0 - 320.0) / 2.0, 124.0, 320.0, 52.0);
     let name = (left, 246.0, col, 36.0);
     let host = (left, 298.0, half, 46.0);
     let refresh_lan = (left + half + 12.0, 298.0, half, 46.0);
     let address = (right, 246.0, col, 36.0);
     let join = (right, 298.0, 140.0, 46.0);
-
     let lan_top = 386.0;
     let buttons_y = vp.1 - 84.0;
     let error_y = buttons_y - 30.0;
@@ -159,7 +165,17 @@ pub fn menu_layout(vp: (f32, f32), lan_count: usize) -> MenuLayout {
     let lan_rows = (0..shown)
         .map(|row| (left, lan_top + row as f32 * stride, col, 32.0))
         .collect();
-
+    let options = (left, buttons_y, 160.0, 44.0);
+    let quit = (left + width - 160.0, buttons_y, 160.0, 44.0);
+    let mid_left = options.0 + options.2 + 12.0;
+    let mid_w = (quit.0 - 12.0 - mid_left - 12.0) / 2.0;
+    let load = (mid_left, buttons_y, mid_w.max(40.0), 44.0);
+    let replays = (
+        mid_left + mid_w.max(40.0) + 12.0,
+        buttons_y,
+        mid_w.max(40.0),
+        44.0,
+    );
     MenuLayout {
         play,
         name,
@@ -170,8 +186,10 @@ pub fn menu_layout(vp: (f32, f32), lan_count: usize) -> MenuLayout {
         lan_area: (left, lan_top, col, (lan_bottom - lan_top).max(0.0)),
         lan_rows,
         lan_hidden: lan_count - shown,
-        options: (left, buttons_y, 160.0, 44.0),
-        quit: (left + width - 160.0, buttons_y, 160.0, 44.0),
+        options,
+        load,
+        replays,
+        quit,
         error_y,
     }
 }
@@ -204,6 +222,12 @@ pub fn hit_test(layout: &MenuLayout, point: (f32, f32)) -> MenuHit {
     if point_in_rect(layout.options, point) {
         return MenuHit::Options;
     }
+    if point_in_rect(layout.load, point) {
+        return MenuHit::Load;
+    }
+    if point_in_rect(layout.replays, point) {
+        return MenuHit::Replays;
+    }
     if point_in_rect(layout.quit, point) {
         return MenuHit::Quit;
     }
@@ -225,7 +249,6 @@ pub fn draw_and_input(state: &mut MenuState, vp: (f32, f32)) -> MenuAction {
     let layout = menu_layout(vp, state.lan.len());
     let mouse = mouse_position();
     let mut action = MenuAction::None;
-
     if is_mouse_button_pressed(MouseButton::Left) {
         match hit_test(&layout, mouse) {
             MenuHit::NameField => set_focus(Focus::Name),
@@ -238,6 +261,8 @@ pub fn draw_and_input(state: &mut MenuState, vp: (f32, f32)) -> MenuAction {
                     MenuHit::Join => MenuAction::Join(state.join_address.trim().to_owned()),
                     MenuHit::RefreshLan => MenuAction::RefreshLan,
                     MenuHit::Options => MenuAction::Options,
+                    MenuHit::Load => MenuAction::Load,
+                    MenuHit::Replays => MenuAction::Replays,
                     MenuHit::Quit => MenuAction::Quit,
                     MenuHit::Lan(index) => match state.lan.get(index) {
                         Some((_, address)) => MenuAction::Join(address.trim().to_owned()),
@@ -248,7 +273,6 @@ pub fn draw_and_input(state: &mut MenuState, vp: (f32, f32)) -> MenuAction {
             }
         }
     }
-
     // Typed characters are only consumed while a field is focused; otherwise they stay
     // in macroquad's queue for whatever screen or game state comes next.
     match focus() {
@@ -275,14 +299,12 @@ pub fn draw_and_input(state: &mut MenuState, vp: (f32, f32)) -> MenuAction {
         }
         Focus::None => {}
     }
-
     draw_menu(vp, &layout, state, mouse);
     action
 }
 
 fn draw_menu(vp: (f32, f32), layout: &MenuLayout, state: &MenuState, mouse: (f32, f32)) {
     fill_rect((0.0, 0.0, vp.0, vp.1), BACKGROUND);
-
     let center_x = vp.0 / 2.0;
     let title_y = layout.play.1 - 44.0;
     draw_text_centered(
@@ -294,7 +316,6 @@ fn draw_menu(vp: (f32, f32), layout: &MenuLayout, state: &MenuState, mouse: (f32
     );
     draw_text_centered("HEARTHFALL", center_x, title_y, TITLE_SIZE, ACCENT);
     draw_button(layout.play, "Play (Skirmish)", mouse, ButtonKind::Primary);
-
     let section_y = layout.play.1 + layout.play.3 + 8.0;
     draw_label("MULTIPLAYER", layout.name.0, section_y, ACCENT);
     let active = focus();
@@ -315,7 +336,6 @@ fn draw_menu(vp: (f32, f32), layout: &MenuLayout, state: &MenuState, mouse: (f32
     draw_button(layout.host, "Host", mouse, ButtonKind::Normal);
     draw_button(layout.join, "Join", mouse, ButtonKind::Normal);
     draw_button(layout.refresh_lan, "Refresh LAN", mouse, ButtonKind::Normal);
-
     let list_y = layout.host.1 + layout.host.3 + 12.0;
     draw_label("LAN hosts", layout.name.0, list_y, MUTED);
     let hint = clip_ellipsis(
@@ -324,15 +344,15 @@ fn draw_menu(vp: (f32, f32), layout: &MenuLayout, state: &MenuState, mouse: (f32
         LABEL_FONT,
     );
     draw_label(&hint, layout.address.0, list_y, MUTED);
-
     draw_lan_list(layout, state, mouse);
     if let Some(error) = &state.error {
         let width = layout.quit.0 + layout.quit.2 - layout.name.0;
         let shown = clip_ellipsis(error, width, LABEL_FONT);
         draw_label(&shown, layout.name.0, layout.error_y, ERROR);
     }
-
     draw_button(layout.options, "Options", mouse, ButtonKind::Normal);
+    draw_button(layout.load, "Load", mouse, ButtonKind::Normal);
+    draw_button(layout.replays, "Replays", mouse, ButtonKind::Normal);
     draw_button(layout.quit, "Quit", mouse, ButtonKind::Normal);
 }
 

@@ -9,6 +9,7 @@ hf_data = { path = "../hf_data" }
 hf_mapgen = { path = "../hf_mapgen" }
 hf_sim = { path = "../hf_sim" }
 hf_ai = { path = "../hf_ai" }
+hf_net = { path = "../hf_net" }
 toml = { workspace = true }
 serde = { workspace = true }
 macroquad = { workspace = true }

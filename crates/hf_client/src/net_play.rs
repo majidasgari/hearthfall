@@ -7,7 +7,7 @@ use hf_ai::Game;
 use hf_core::{EntityId, PlayerId, Pos, Tile};
 use hf_data::{data_hash, load_default};
 use hf_net::client::NetClient;
-use hf_net::protocol::{ClientMsg, LobbySettings, LobbyState, MAX_PLAYERS, ServerMsg};
+use hf_net::protocol::{ClientMsg, LobbySettings, LobbyState, ServerMsg};
 use hf_net::server::start_server;
 use hf_net::session::{NetSession, NetStatus};
 use hf_sim::{Command, SimEvent, World};
@@ -35,27 +35,11 @@ fn base_tile(slot: u8) -> Tile {
 }
 
 /// The shared starting world for every peer: a hall and two settlers per slot.
-/// Depends only on the seed, so every client builds the same world.
+/// Depends only on the seed, so every client builds the same world. Uses the
+/// same canonical builder as replay verification.
 pub fn net_game(seed: u64) -> Game {
-    let mut world = World::new(seed);
-    let hall = world.data.building_key("hall");
-    let settler = world.data.unit_key("settler");
-    for slot in 0..MAX_PLAYERS as u8 {
-        let base = base_tile(slot);
-        if let Some(def) = hall {
-            let _ = world.spawn_building(def, PlayerId(slot), base);
-        }
-        if let Some(def) = settler {
-            for step in 0..2u16 {
-                let pos = Pos::new(
-                    i32::from(base.x + 1 + step) * 1000 + 500,
-                    i32::from(base.y + 3) * 1000 + 500,
-                );
-                let _ = world.spawn_unit(def, PlayerId(slot), pos);
-            }
-        }
-    }
-    Game::from_world(world)
+    let settings = hf_sim::MatchSettings::default();
+    Game::from_world(hf_net::replay::build_world(&settings, seed, &[]))
 }
 
 fn own_units(world: &World, slot: u8) -> Vec<EntityId> {

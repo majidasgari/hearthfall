@@ -1,7 +1,7 @@
 //! Client application state: demo maps, camera input, selection and the fixed-step clock.
 
 use hf_core::{EntityId, Pos, Tile};
-use hf_sim::{Map, SimEvent};
+use hf_sim::{Map, SimEvent, World};
 use macroquad::prelude::*;
 
 use crate::app_battle_glue::BattleState;
@@ -28,6 +28,26 @@ pub(crate) const PAN_SPEED: f32 = 600.0;
 pub(crate) const EDGE_SCROLL_SPEED: f32 = 400.0;
 /// Mouse travel in pixels that turns a left click into a box-selection drag.
 pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
+
+/// World seed used by each demo setup. Keep in sync with the `World::new`
+/// calls in setup.rs, fog_demo.rs and the app_* demo modules; `Demo::Maps`
+/// uses its generated map seed and demos without a session keep seed 0.
+fn demo_seed(demo: Demo, map_seed: u64) -> u64 {
+    match demo {
+        Demo::Match | Demo::Pathing => 7,
+        Demo::Economy => 11,
+        Demo::Build => 13,
+        Demo::Tech => 17,
+        Demo::Battle => 29,
+        Demo::Fog => 0,
+        Demo::Siege | Demo::Qol => 31,
+        Demo::Naval => 41,
+        Demo::Support => 51,
+        Demo::Factions => 61,
+        Demo::Maps => map_seed,
+        _ => 0,
+    }
+}
 
 /// Everything the client shows for one local session.
 pub struct App {
@@ -100,6 +120,16 @@ pub struct App {
     pub idle_cursor: usize,
     /// The QoL demo's hall used by the scripted training queue.
     pub(crate) qol_hall: Option<EntityId>,
+    /// Replay browser/viewer when opened from the menu or `--demo replay`.
+    pub replay_ui: Option<crate::screens::replays::ReplayBrowserState>,
+    /// Match metadata used to write a replay at the end of the match.
+    pub replay_meta: crate::app_persist::ReplayMeta,
+    /// Periodic checksums recorded for the replay being written.
+    pub replay_checksums: Vec<(u32, u64)>,
+    /// Whether the end-of-match replay was already written.
+    pub replay_saved: bool,
+    /// Status line under the pause buttons (last save result).
+    pub pause_message: Option<String>,
 }
 
 impl App {
@@ -203,7 +233,12 @@ impl App {
         let (hotkeys, _) = Hotkeys::load();
         let mut queue_panel = QueuePanel::new();
         queue_panel.open = demo == Demo::Qol;
-        Self {
+        let seed = demo_seed(demo, map_seed);
+        let replay_meta = session
+            .as_ref()
+            .map(|s| crate::app_persist::ReplayMeta::from_world(s.world(), seed))
+            .unwrap_or_else(|| crate::app_persist::ReplayMeta::from_world(&World::new(seed), seed));
+        let mut app = Self {
             demo,
             clock: FixedClock::new(),
             map,
@@ -248,7 +283,18 @@ impl App {
             paused: false,
             idle_cursor: 0,
             qol_hall,
+            replay_ui: None,
+            replay_meta,
+            replay_checksums: Vec::new(),
+            replay_saved: false,
+            pause_message: None,
+        };
+        if demo == Demo::Replay {
+            app.replay_ui = Some(crate::screens::replays::ReplayBrowserState::new(
+                std::path::Path::new("replays"),
+            ));
         }
+        app
     }
 
     /// Builds one of the deterministic demo maps.
@@ -316,6 +362,7 @@ impl App {
         self.retain_selected_building();
         self.record_events(&events[start_events..]);
         self.record_postgame_tick();
+        self.record_persistence_tick(events);
     }
 }
 

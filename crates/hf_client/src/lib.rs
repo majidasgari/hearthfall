@@ -13,6 +13,7 @@ mod app_maps;
 mod app_naval;
 mod app_net;
 mod app_orders;
+mod app_persist;
 mod app_postgame;
 pub mod app_qol;
 mod app_select;

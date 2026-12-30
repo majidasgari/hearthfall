@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use hf_sim::Command;
 
-use super::ServerState;
+use super::{SPECTATOR_SLOT_BASE, ServerState};
 use crate::protocol::{ChatScope, MAX_PLAYERS, ServerMsg};
 
 /// Commands for turns further than this beyond the current turn are ignored.
@@ -141,14 +141,26 @@ impl ServerState {
                     let Some(slot) = conn.slot else {
                         continue;
                     };
-                    let seat = &self.lobby.slots[slot as usize];
+                    let Some(seat) = self.lobby.slots.get(slot as usize) else {
+                        continue;
+                    };
                     if seat.occupied && seat.team == team {
                         let _ = conn.tx.send(msg.clone());
                     }
                 }
             }
-            // Protocol version 1 has no spectator seats.
-            ChatScope::Spectators => {}
+            ChatScope::Spectators => {
+                let msg = ServerMsg::Chat {
+                    from: from as u8,
+                    scope,
+                    text,
+                };
+                for conn in self.conns.values() {
+                    if conn.slot.is_some_and(|slot| slot >= SPECTATOR_SLOT_BASE) {
+                        let _ = conn.tx.send(msg.clone());
+                    }
+                }
+            }
         }
     }
 

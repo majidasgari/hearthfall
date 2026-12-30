@@ -1,6 +1,7 @@
 //! Hearthfall client binary: window setup, headless network modes and the frame loop.
 
 use std::io::Write;
+use std::path::PathBuf;
 
 use hf_client::app::{App, Demo};
 use hf_client::assets::load_atlas;
@@ -14,6 +15,7 @@ use hf_client::render::fog;
 use hf_client::render::minimap::Minimap;
 use hf_client::render::objects;
 use hf_client::render::terrain;
+use hf_client::screens::replays;
 use hf_client::sheet;
 use hf_client::ui::command_panel;
 use hf_client::ui::hud;
@@ -28,7 +30,6 @@ fn draw_debug_hud(app: &App, vp: (f32, f32), offset: f32) {
         app.camera.zoom
     );
     draw_text(&fps, 8.0, offset + 20.0, 20.0, WHITE);
-
     let (tick, turn) = match app.session.as_ref() {
         Some(session) => (session.world().tick, session.turn()),
         None => (app.clock.tick, 0),
@@ -38,7 +39,6 @@ fn draw_debug_hud(app: &App, vp: (f32, f32), offset: f32) {
         status.push_str(&format!(" units across: {}", app.units_across()));
     }
     draw_text(&status, 8.0, offset + 44.0, 20.0, WHITE);
-
     let mut next_line = offset + 68.0;
     if app.desync.is_some() {
         draw_text(
@@ -69,7 +69,6 @@ fn draw_debug_hud(app: &App, vp: (f32, f32), offset: f32) {
         20.0,
         WHITE,
     );
-
     if let Some(tile) = app.hover.or(app.selected)
         && let Some(terrain) = app.map.terrain(tile)
     {
@@ -116,15 +115,25 @@ fn main() {
 async fn amain(cli: Cli) {
     let assets_dir = resolve_assets_dir(cli.assets.as_deref());
     let mut frontend = Frontend::new();
-    let mut app: Option<App> = cli.demo_given.then(|| {
-        App::new_with_options(
-            cli.demo,
-            &cli.map_name,
-            cli.map_players,
-            cli.map_seed,
-            cli.map_size,
-        )
-    });
+    let mut app: Option<App> = if cli.demo_given {
+        let built = if cli.demo == Demo::Replay {
+            App::from_replays(None)
+        } else {
+            App::new_with_options(
+                cli.demo,
+                &cli.map_name,
+                cli.map_players,
+                cli.map_seed,
+                cli.map_size,
+            )
+        };
+        Some(built)
+    } else {
+        None
+    };
+    if let Some(path) = cli.replay.clone() {
+        app = Some(App::from_replays(Some(PathBuf::from(path))));
+    }
     if let Some(app) = app.as_ref()
         && cli.screenshot.is_none()
         && let Some(line) = app.summary()
@@ -133,7 +142,6 @@ async fn amain(cli: Cli) {
     }
     let mut minimap = app.as_ref().map(|app| Minimap::build(&app.map));
     let sprite_demo = cli.demo_given && cli.demo == Demo::Sprites;
-
     let sprite_sheet = if sprite_demo {
         Some(load_sprite_demo(&assets_dir).await)
     } else {
@@ -150,18 +158,15 @@ async fn amain(cli: Cli) {
             }
         }
     };
-
     let sounds = load_sounds(&assets_dir).await;
     let screenshot = cli.screenshot.as_deref();
     let mut frame: u32 = 0;
     let mut events = Vec::new();
     let mut chat_input = String::new();
     let mut chat_focused = false;
-
     loop {
         let vp = (screen_width(), screen_height());
         clear_background(Color::new(0.06, 0.07, 0.09, 1.0));
-
         if app.is_none()
             && let Some(new_app) = frontend.frame(vp)
         {
@@ -170,7 +175,8 @@ async fn amain(cli: Cli) {
             chat_input.clear();
             chat_focused = false;
         }
-
+        let mut replay_back = false;
+        let mut leave_match = false;
         if let Some(app) = app.as_mut() {
             net_ui::handle_chat_input(app, &mut chat_input, &mut chat_focused);
             // A screenshot must not depend on where the X server happens to leave the pointer.
@@ -185,7 +191,6 @@ async fn amain(cli: Cli) {
                 app.hover = Some(tile);
                 println!("click screen ({sx},{sy}) -> tile ({},{})", tile.x, tile.y);
             }
-
             let dt_ms = cli.fixed_dt.unwrap_or((get_frame_time() * 1000.0) as u32);
             let ticks = if app.paused {
                 0
@@ -193,6 +198,12 @@ async fn amain(cli: Cli) {
                 app.clock.advance(dt_ms)
             };
             app.view.anim_ms = app.view.anim_ms.wrapping_add(dt_ms);
+            if let Some(state) = app.replay_ui.as_mut()
+                && let Some(pb) = state.playback.as_mut()
+            {
+                pb.advance_ms(dt_ms);
+            }
+            app.sync_replay_map();
             events.clear();
             if app.postgame.is_none() {
                 for _ in 0..ticks {
@@ -200,7 +211,6 @@ async fn amain(cli: Cli) {
                 }
             }
             app.positions.set_alpha(app.clock.interp_alpha());
-
             for event in &events {
                 sounds.play_for_event(event);
             }
@@ -215,8 +225,45 @@ async fn amain(cli: Cli) {
                     sounds.play("alert_attack");
                 }
             }
-
-            if let Some(data) = app.postgame.as_ref() {
+            if app
+                .replay_ui
+                .as_ref()
+                .is_some_and(|state| state.playback.is_some())
+            {
+                if let Some(pb) = app
+                    .replay_ui
+                    .as_ref()
+                    .and_then(|state| state.playback.as_ref())
+                {
+                    let world = &pb.world;
+                    let me = hf_core::PlayerId(pb.viewed_player);
+                    terrain::draw_world(&world.map, &app.camera, vp, None, None);
+                    if let Some(atlas) = &atlas {
+                        fog::draw_fog(world, me, &app.camera, vp);
+                        objects::draw_objects(world, me, atlas, &app.camera, vp, false);
+                        draw_units(
+                            world,
+                            &UnitFrame {
+                                me,
+                                atlas,
+                                cam: &app.camera,
+                                vp,
+                                selection: &app.selection,
+                                positions: &app.positions,
+                                anim_ms: app.view.anim_ms,
+                                reveal_all: false,
+                                selected_building: None,
+                            },
+                        );
+                    }
+                    if let Some(minimap) = minimap.as_ref() {
+                        minimap.draw_world(world, me, &app.camera, vp);
+                    }
+                    hud::draw_hud(world, me, &app.selection);
+                }
+            } else if let Some(state) = app.replay_ui.as_ref() {
+                let _ = state;
+            } else if let Some(data) = app.postgame.as_ref() {
                 data.draw(Some(mouse_position()));
             } else if let Some((atlas, data)) = &sprite_sheet {
                 sheet::draw_sprites(atlas, data, vp);
@@ -317,7 +364,15 @@ async fn amain(cli: Cli) {
                 net_ui::draw_chat(app, vp, &chat_input, chat_focused);
                 draw_debug_hud(app, vp, top);
             }
-
+            if app.replay_ui.is_some()
+                && let Some(state) = app.replay_ui.as_mut()
+                && replays::draw_and_input(state, vp) == replays::ReplayAction::Back
+            {
+                replay_back = true;
+            }
+            if app.paused && app.replay_ui.is_none() && app.postgame.is_none() {
+                leave_match |= app.pause_frame(vp);
+            }
             if let Some(path) = screenshot
                 && frame + 1 >= cli.frames.max(1)
             {
@@ -334,7 +389,10 @@ async fn amain(cli: Cli) {
                 std::process::exit(0);
             }
         }
-
+        if replay_back || leave_match {
+            app = None;
+            minimap = None;
+        }
         next_frame().await;
         frame += 1;
     }

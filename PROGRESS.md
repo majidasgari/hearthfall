@@ -1,5 +1,5 @@
 ## Current task
-Phase 20 (M19 Controls, tasks 19.1–19.4) done — next: phase 21
+Phase 21 (M20 Persistence, tasks 20.1–20.4) review fixes round 1 done — next: phase 22
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -107,6 +107,11 @@ Phase 20 (M19 Controls, tasks 19.1–19.4) done — next: phase 21
 - 19.4 — quality of life: `ui/queue_panel.rs` global production overlay (Tab), shift-click multi-building training spread, 48-segment range outlines for a single selected ranged unit and selected towers in `render/entities.rs`, `--demo qol` screenshot `docs/screenshots/phase20.png` — hermes
 - 19.1–19.4 — kept every `.rs` file under 400 lines; pathing/fog/garrison tests updated only for M19 group-formation slot spreading (per-unit orders where a shared goal is the behavior under test); added `docs/DECISIONS.md` entries for slot/guard/queue/hotkey choices — hermes
 - 19.1–19.4 — phase 20 review fixes (round 1): non-queued `Attack` clears the order queue, queued group moves carry the slowest-unit `speed_cap` in a parallel `queued_speed_caps` vector, garrison/transport entry clears queue and cap while `progress` skips garrisoned/deploying units, field one-worker validation is shared across active and queued `Gather` orders, guard acquisition honors `stance::may_acquire` and combat gates stored targets under `NoAttack`, lobby chat submission reads `hotkeys.pressed("chat")`, and `apply_tests` restores exact formation-slot `Move { to }` assertions; new tests in `tests/queue_fixes.rs`, `tests/garrison_queue.rs`, `tests/guard_stance.rs` — hermes
+- 20.1 — save/load `SaveFile` (`HFSV` + version + postcard), typed `SaveError`, round-trip/continuation/error tests, save browser (`screens/load.rs`), pause Save button and load into a `LocalSession` — hermes
+- 20.2 — replays `Replay` (`HFRP` + version + postcard), `verify`, `final_turn`, `build_world`, `replay_verify` binary, replay browser/viewer with speeds/player view/Space pause, recording hook writing `replays/<timestamp>.hfr`, `--demo replay`/`--replay` and `docs/screenshots/phase21.png` — hermes
+- 20.3 — reconnect tokens + catch-up fast-forward in `NetSession`, reconnect test to turn 120 with equal checksums — hermes
+- 20.4 — late connections become spectators (`slot 200 + n`), receive `Catchup` and live bundles, server ignores their commands; spectator test reaches the same checksum without sending commands — hermes
+- 20.1–20.4 — phase 21 review fixes (round 1): `replay_verify` prints structured `replay FAIL <turn> <got> != <want>`; client replay metadata carries real demo seeds and records only canonical `build_world` matches (custom demo worlds and save-resumed sessions skip recording, `SaveFile.seed` is no longer bogus 0); replay writer completes a mid-turn ended turn, truncates to completed turns and records the final-turn checksum; reconnect test now exercises the documented disconnected-seat stall then token Catchup/resume (spec's A-continues deviation recorded in DECISIONS) — hermes
 
 ## Blocked
 
@@ -166,3 +171,6 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo postg
 cargo test -p hf_sim --test orders
 cargo test -p hf_client --test hotkeys
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo qol --frames 60 --fixed-dt 50 --screenshot docs/screenshots/phase20.png
+cargo test -p hf_net --test save --test replay --test network_reconnect
+cargo run -q -p hf_tools --bin replay_verify -- replays/<file>.hfr
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo replay --frames 20 --fixed-dt 50 --screenshot docs/screenshots/phase21.png

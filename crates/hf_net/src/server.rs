@@ -23,6 +23,9 @@ use crate::protocol::{ClientMsg, LobbySlot, LobbyState, ServerMsg};
 /// Wait before retrying a failed `accept` so a persistent error cannot spin.
 const ACCEPT_ERROR_BACKOFF: Duration = Duration::from_millis(10);
 
+/// First slot id handed to a spectator; player seats are `0..MAX_PLAYERS`.
+pub const SPECTATOR_SLOT_BASE: u8 = 200;
+
 /// Events handled by the central state thread.
 enum Event {
     NewConnection(TcpStream),
@@ -147,6 +150,8 @@ struct Seat {
 struct ServerState {
     conns: BTreeMap<u64, Conn>,
     seats: Vec<Seat>,
+    /// Active spectating connection slots, all `>= SPECTATOR_SLOT_BASE`.
+    spectators: BTreeSet<u8>,
     lobby: LobbyState,
     defaults: Vec<LobbySlot>,
     /// `(next connection id, next token, seed counter)`.

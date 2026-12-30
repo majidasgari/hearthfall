@@ -322,6 +322,7 @@ dependencies = [
  "hf_core",
  "hf_data",
  "hf_mapgen",
+ "hf_net",
  "hf_sim",
  "macroquad",
  "serde",

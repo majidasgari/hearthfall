@@ -41,6 +41,8 @@ pub struct Cli {
     pub map_seed: u64,
     /// Map side length for `--demo maps`.
     pub map_size: u16,
+    /// Replay file to open directly (`--replay <file>`).
+    pub replay: Option<String>,
 }
 
 impl Cli {
@@ -61,6 +63,7 @@ impl Cli {
             map_players: 4,
             map_seed: 1,
             map_size: 168,
+            replay: None,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -123,6 +126,12 @@ impl Cli {
                         } else if let Ok(size) = value.parse::<u16>() {
                             cli.map_size = size;
                         }
+                    }
+                }
+                "--replay" => {
+                    if let Some(path) = args.next() {
+                        cli.replay = Some(path);
+                        cli.demo_given = true;
                     }
                 }
                 "--map" => {

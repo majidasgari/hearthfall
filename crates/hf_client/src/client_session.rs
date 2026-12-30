@@ -112,6 +112,14 @@ impl ClientSession {
             Self::Net(session) => Some(session),
         }
     }
+
+    /// Bundles consumed so far in turn order, for replay recording.
+    pub fn history(&self) -> &[(u32, Vec<(u8, Command)>)] {
+        match self {
+            Self::Local(session) => session.history(),
+            Self::Net(session) => session.history(),
+        }
+    }
 }
 
 impl From<LocalSession> for ClientSession {

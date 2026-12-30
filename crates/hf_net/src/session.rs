@@ -1,7 +1,5 @@
-//! Local and networked sessions in front of the game's fixed tick. Input is never
-//! applied to the world directly; [`LocalSession::submit`] and
-//! [`NetSession::submit`] queue commands for a later turn, and the turn's bundle
-//! is handed to [`Game::step`] on its first tick.
+//! Local and networked sessions in front of the game's fixed tick: `submit`
+//! queues commands for a later turn and the turn's bundle reaches `Game::step`.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +12,7 @@ use crate::client::NetClient;
 use crate::protocol::{
     CHECKSUM_EVERY_TURNS, ClientMsg, MAX_INPUT_DELAY, MIN_INPUT_DELAY, ServerMsg,
 };
+use crate::server::SPECTATOR_SLOT_BASE;
 
 /// A local (single-player or in-process server) session over one [`Game`]. The
 /// session owns the turn clock: a turn lasts [`TURN_TICKS`] ticks, commands
@@ -26,6 +25,7 @@ pub struct LocalSession {
     tick_in_turn: u32,
     input_delay: u32,
     queue: Vec<Vec<(PlayerId, Command)>>,
+    history: Vec<(u32, Vec<(u8, Command)>)>,
 }
 
 impl LocalSession {
@@ -43,6 +43,7 @@ impl LocalSession {
             tick_in_turn: 0,
             input_delay: delay,
             queue: Vec::new(),
+            history: Vec::new(),
         }
     }
 
@@ -70,6 +71,8 @@ impl LocalSession {
                 Some(queued) => std::mem::take(queued),
                 None => Vec::new(),
             };
+            let recorded = bundle.iter().map(|(p, c)| (p.0, c.clone())).collect();
+            self.history.push((self.turn, recorded));
             self.game.step(&bundle, events);
         } else {
             self.game.step(&[], events);
@@ -118,6 +121,11 @@ impl LocalSession {
     pub fn pending_bundle_len(&self, turn: u32) -> usize {
         self.queue.get(turn as usize).map_or(0, Vec::len)
     }
+
+    /// Bundles consumed so far, in turn order, for replay recording.
+    pub fn history(&self) -> &[(u32, Vec<(u8, Command)>)] {
+        &self.history
+    }
 }
 
 /// What one [`NetSession::step_tick`] call did.
@@ -163,6 +171,7 @@ pub struct NetSession {
     desync: Option<u32>,
     waiting_slot: Option<u8>,
     ended: bool,
+    history: Vec<(u32, Vec<(u8, Command)>)>,
 }
 
 impl NetSession {
@@ -172,11 +181,13 @@ impl NetSession {
     /// the server repeats the wait for every later turn anyway.
     pub fn new(game: Game, local_slot: u8, delay: u32, mut client: NetClient) -> Self {
         let delay = delay.clamp(MIN_INPUT_DELAY, MAX_INPUT_DELAY);
-        for turn in 0..delay {
-            let _ = client.send(&ClientMsg::TurnCommands {
-                turn,
-                cmds: Vec::new(),
-            });
+        if local_slot < SPECTATOR_SLOT_BASE {
+            for turn in 0..delay {
+                let _ = client.send(&ClientMsg::TurnCommands {
+                    turn,
+                    cmds: Vec::new(),
+                });
+            }
         }
         Self {
             game,
@@ -190,6 +201,7 @@ impl NetSession {
             desync: None,
             waiting_slot: None,
             ended: false,
+            history: Vec::new(),
         }
     }
 
@@ -212,6 +224,7 @@ impl NetSession {
             let Some(bundle) = self.bundles.remove(&self.turn) else {
                 return StepOutcome::WaitingForBundle;
             };
+            self.history.push((self.turn, bundle.clone()));
             let cmds: Vec<(PlayerId, Command)> = bundle
                 .into_iter()
                 .map(|(slot, cmd)| (PlayerId(slot), cmd))
@@ -225,17 +238,19 @@ impl NetSession {
             self.tick_in_turn = 0;
             let finished = self.turn;
             self.turn = self.turn.saturating_add(1);
-            let target = finished.saturating_add(self.delay);
-            let cmds = self.queued.remove(&target).unwrap_or_default();
-            let _ = self
-                .client
-                .send(&ClientMsg::TurnCommands { turn: target, cmds });
-            if finished.is_multiple_of(CHECKSUM_EVERY_TURNS) {
-                let hash = self.game.checksum();
-                let _ = self.client.send(&ClientMsg::Checksum {
-                    turn: finished,
-                    hash,
-                });
+            if self.local_slot < SPECTATOR_SLOT_BASE {
+                let target = finished.saturating_add(self.delay);
+                let cmds = self.queued.remove(&target).unwrap_or_default();
+                let _ = self
+                    .client
+                    .send(&ClientMsg::TurnCommands { turn: target, cmds });
+                if finished.is_multiple_of(CHECKSUM_EVERY_TURNS) {
+                    let hash = self.game.checksum();
+                    let _ = self.client.send(&ClientMsg::Checksum {
+                        turn: finished,
+                        hash,
+                    });
+                }
             }
         }
         StepOutcome::Ran
@@ -315,19 +330,52 @@ impl NetSession {
                         self.ended = true;
                     }
                 }
-                ServerMsg::Catchup { bundles, .. } => {
-                    for (turn, cmds) in bundles {
-                        if turn >= self.turn {
-                            self.bundles.entry(turn).or_insert(cmds);
-                        }
-                    }
-                }
+                ServerMsg::Catchup { bundles, .. } => self.catchup(bundles),
                 ServerMsg::Welcome { .. }
                 | ServerMsg::Lobby { .. }
                 | ServerMsg::Start { .. }
                 | ServerMsg::Chat { .. }
                 | ServerMsg::Reject { .. }
                 | ServerMsg::Pong { .. } => {}
+            }
+        }
+    }
+
+    /// Bundles consumed so far, in turn order, for replay recording.
+    pub fn history(&self) -> &[(u32, Vec<(u8, Command)>)] {
+        &self.history
+    }
+
+    /// Buffers catch-up bundles and fast-forwards every contiguous turn from
+    /// the current turn without emitting submissions or checksums for them.
+    fn catchup(&mut self, bundles: Vec<(u32, Vec<(u8, Command)>)>) {
+        for (turn, cmds) in bundles {
+            if turn >= self.turn {
+                self.bundles.entry(turn).or_insert(cmds);
+            }
+        }
+        if self.tick_in_turn != 0 {
+            return;
+        }
+        let mut events = Vec::new();
+        while let Some(bundle) = self.bundles.remove(&self.turn) {
+            let cmds: Vec<(PlayerId, Command)> = bundle
+                .iter()
+                .map(|(slot, cmd)| (PlayerId(*slot), cmd.clone()))
+                .collect();
+            self.game.step(&cmds, &mut events);
+            for _ in 1..TURN_TICKS {
+                self.game.step(&[], &mut events);
+            }
+            self.history.push((self.turn, bundle));
+            self.turn = self.turn.saturating_add(1);
+        }
+        if self.turn > 0 && self.local_slot < SPECTATOR_SLOT_BASE {
+            for turn in self.turn..self.turn.saturating_add(self.delay) {
+                let _ = self.client.send(&ClientMsg::TurnCommands {
+                    turn,
+                    cmds: Vec::new(),
+                });
             }
         }
     }

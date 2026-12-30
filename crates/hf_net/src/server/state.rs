@@ -5,9 +5,10 @@ use std::net::TcpStream;
 use std::sync::mpsc::{self, Sender};
 use std::thread::Builder;
 
-use super::{Conn, Event, Seat, ServerState, reader_loop, writer_loop};
+use super::{Conn, Event, SPECTATOR_SLOT_BASE, Seat, ServerState, reader_loop, writer_loop};
 use crate::protocol::{
-    ClientMsg, LobbySlot, LobbyState, MAX_PLAYERS, PROTOCOL_VERSION, RejectReason, ServerMsg,
+    ChatScope, ClientMsg, LobbySlot, LobbyState, MAX_PLAYERS, PROTOCOL_VERSION, RejectReason,
+    ServerMsg,
 };
 
 impl ServerState {
@@ -17,6 +18,7 @@ impl ServerState {
         Self {
             conns: BTreeMap::new(),
             seats: vec![Seat::default(); MAX_PLAYERS],
+            spectators: BTreeSet::new(),
             lobby,
             defaults,
             ids: (1, 1, 1),
@@ -109,6 +111,27 @@ impl ServerState {
             }
             return;
         };
+        if slot >= SPECTATOR_SLOT_BASE {
+            match msg {
+                ClientMsg::Ping { id, time_ms } => {
+                    self.send_to(conn_id, ServerMsg::Pong { id, time_ms });
+                }
+                ClientMsg::Chat {
+                    scope: ChatScope::All,
+                    text,
+                } => {
+                    self.broadcast(ServerMsg::Chat {
+                        from: slot,
+                        scope: ChatScope::All,
+                        text,
+                    });
+                }
+                ClientMsg::Leave => self.on_closed(conn_id),
+                // Spectators cannot submit turns, checksums, seats or settings.
+                _ => {}
+            }
+            return;
+        }
         let own = slot as usize;
         match msg {
             ClientMsg::Hello { .. } | ClientMsg::PauseRequest { .. } => {}
@@ -155,7 +178,7 @@ impl ServerState {
             };
         }
         if self.lobby.in_progress {
-            return self.reject(cid, RejectReason::Starting);
+            return self.join_spectator(cid, hash);
         }
         if self.name_taken(&name) {
             return self.reject(cid, RejectReason::NameTaken);
@@ -223,11 +246,37 @@ impl ServerState {
         self.broadcast_lobby();
     }
 
+    /// Admits a late connection as a spectator: a `200 + n` slot, `Welcome`
+    /// and immediately the full `Catchup` history.
+    fn join_spectator(&mut self, conn_id: u64, hash: u64) {
+        let Some(slot) = (SPECTATOR_SLOT_BASE..=254).find(|s| !self.spectators.contains(s)) else {
+            return self.reject(conn_id, RejectReason::Full);
+        };
+        let token = self.ids.1;
+        self.ids.1 = self.ids.1.wrapping_add(1).max(1);
+        self.data_hash.get_or_insert(hash);
+        self.spectators.insert(slot);
+        if let Some(conn) = self.conns.get_mut(&conn_id) {
+            conn.slot = Some(slot);
+        }
+        self.send_to(conn_id, ServerMsg::Welcome { slot, token });
+        let catchup = ServerMsg::Catchup {
+            settings: self.lobby.settings.clone(),
+            seed: self.seed,
+            bundles: self.history.clone(),
+        };
+        self.send_to(conn_id, catchup);
+    }
+
     /// Closing a socket and sending `Leave` share this path.
     pub(super) fn on_closed(&mut self, conn_id: u64) {
         let Some(slot) = self.conns.remove(&conn_id).and_then(|conn| conn.slot) else {
             return;
         };
+        if slot >= SPECTATOR_SLOT_BASE {
+            self.spectators.remove(&slot);
+            return;
+        }
         let index = slot as usize;
         if self.seats[index].conn != Some(conn_id) {
             return;

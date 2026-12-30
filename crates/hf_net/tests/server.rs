@@ -2,7 +2,7 @@
 
 mod server_support;
 
-use hf_net::protocol::{ClientMsg, LobbySettings, PROTOCOL_VERSION, RejectReason};
+use hf_net::protocol::{ClientMsg, LobbySettings, PROTOCOL_VERSION, RejectReason, ServerMsg};
 use hf_net::server::start_server;
 use server_support::*;
 
@@ -120,9 +120,22 @@ fn lobby_rules_and_start() {
     assert_eq!(seed, guest_seed);
     assert!(lobby(&mut host).in_progress);
     assert!(lobby(&mut guest).in_progress);
-    // A newcomer without a token is refused while the match runs.
+    // A newcomer without a token becomes a spectator while the match runs:
+    // a 200 + n spectator slot, Welcome and an immediate Catchup.
     let mut late = connect(&handle);
     send(&mut late, &hello("Late", None));
-    assert_eq!(reject(&mut late), RejectReason::Starting);
-    assert_closed(&mut late);
+    let (spec_slot, _token) = welcome(&mut late);
+    assert!(spec_slot >= 200, "spectators get 200 + n slots");
+    match recv(&mut late) {
+        ServerMsg::Catchup {
+            settings: catch_settings,
+            seed: catch_seed,
+            bundles,
+        } => {
+            assert_eq!(catch_settings, settings);
+            assert_eq!(catch_seed, seed);
+            assert!(bundles.is_empty());
+        }
+        other => panic!("expected Catchup for spectator, got {other:?}"),
+    }
 }

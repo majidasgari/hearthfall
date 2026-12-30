@@ -16,7 +16,7 @@ use macroquad::prelude::{Color, KeyCode, draw_text, is_key_pressed};
 
 use crate::app::{App, Demo};
 use crate::net_play::{NET_INPUT_DELAY, data_hash_or_zero, net_game};
-use crate::screens::{lobby, menu, options, setup};
+use crate::screens::{load, lobby, menu, options, setup};
 
 /// Number of chat lines kept in memory (the lobby draws the last 8).
 const MAX_CHAT_LINES: usize = 200;
@@ -28,6 +28,7 @@ pub enum Screen {
     Setup,
     Lobby,
     Options,
+    Load,
 }
 
 /// An open lobby connection and the slot the server assigned to it.
@@ -50,6 +51,7 @@ pub struct Frontend {
     chat_input: String,
     chat_focused: bool,
     start_seed: Option<u64>,
+    load: Option<load::LoadState>,
 }
 
 impl Default for Frontend {
@@ -74,23 +76,22 @@ impl Frontend {
             chat_input: String::new(),
             chat_focused: false,
             start_seed: None,
+            load: None,
         }
     }
 
     /// Draws and handles the current frontend screen; returns an app when a game starts.
     pub fn frame(&mut self, vp: (f32, f32)) -> Option<App> {
         match self.screen {
-            Screen::Menu => {
-                self.menu_frame(vp);
-                None
-            }
+            Screen::Menu => self.menu_frame(vp),
             Screen::Setup => self.setup_frame(vp),
             Screen::Lobby => self.lobby_frame(vp),
             Screen::Options => self.options_frame(vp),
+            Screen::Load => self.load_frame(vp),
         }
     }
 
-    fn menu_frame(&mut self, vp: (f32, f32)) {
+    fn menu_frame(&mut self, vp: (f32, f32)) -> Option<App> {
         match menu::draw_and_input(&mut self.menu, vp) {
             menu::MenuAction::PlaySkirmish => self.screen = Screen::Setup,
             menu::MenuAction::Host => self.host(DEFAULT_PORT),
@@ -113,9 +114,15 @@ impl Frontend {
                 };
             }
             menu::MenuAction::Options => self.screen = Screen::Options,
+            menu::MenuAction::Load => {
+                self.load = Some(load::LoadState::new(std::path::Path::new("saves")));
+                self.screen = Screen::Load;
+            }
+            menu::MenuAction::Replays => return Some(App::from_replays(None)),
             menu::MenuAction::Quit => std::process::exit(0),
             menu::MenuAction::None => {}
         }
+        None
     }
 
     fn options_frame(&mut self, vp: (f32, f32)) -> Option<App> {
@@ -123,6 +130,32 @@ impl Frontend {
             self.screen = Screen::Menu;
         }
         None
+    }
+
+    fn load_frame(&mut self, vp: (f32, f32)) -> Option<App> {
+        let Some(state) = self.load.as_mut() else {
+            self.screen = Screen::Menu;
+            return None;
+        };
+        match load::draw_and_input(state, vp) {
+            load::LoadAction::None => None,
+            load::LoadAction::Back => {
+                self.load = None;
+                self.screen = Screen::Menu;
+                None
+            }
+            load::LoadAction::Load(path) => match hf_net::save::read_save(&path) {
+                Ok(save) => {
+                    self.load = None;
+                    self.screen = Screen::Menu;
+                    Some(App::from_save(save, 0))
+                }
+                Err(error) => {
+                    state.error = Some(format!("Cannot load save: {error}"));
+                    None
+                }
+            },
+        }
     }
 
     fn setup_frame(&mut self, vp: (f32, f32)) -> Option<App> {
@@ -334,6 +367,6 @@ impl Frontend {
         self.chat.clear();
         self.chat_input.clear();
         self.chat_focused = false;
-        Some(App::from_net(session, names, recent))
+        Some(App::from_net(session, seed, names, recent))
     }
 }

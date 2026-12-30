@@ -11,9 +11,10 @@ use crate::timing::FixedClock;
 
 impl App {
     /// Builds the game view around an already-started network session.
-    pub fn from_net(session: NetSession, names: Vec<String>, chat: Vec<String>) -> Self {
+    pub fn from_net(session: NetSession, seed: u64, names: Vec<String>, chat: Vec<String>) -> Self {
         let mut app = App::new(Demo::Terrain);
         let map = session.world().map.clone();
+        let replay_meta = crate::app_persist::ReplayMeta::canonical(session.world(), seed);
         let mut camera = Camera::new(0.0, 0.0);
         camera.focus_tile(Tile {
             x: map.width() / 2,
@@ -34,6 +35,7 @@ impl App {
         app.last_seen = Default::default();
         app.clock = FixedClock::new();
         app.desync = None;
+        app.replay_meta = replay_meta;
         app
     }
 
