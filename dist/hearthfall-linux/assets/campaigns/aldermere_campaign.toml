@@ -1,0 +1,44 @@
+id = "aldermere_campaign"
+name = "The Aldermere Chronicles"
+
+[[mission]]
+id = "tutorial"
+name = "Tutorial"
+scenario = "tutorial"
+briefing = "The Aldermere settlers have claimed a quiet meadow and need a steady hand to make it a home. Gather food and timber, raise a Granary, and train more Settlers. When your storehouse is full and your people are ready, advance to Freehold (Era II)."
+next = "m1_first_hearth"
+
+[[mission]]
+id = "m1_first_hearth"
+name = "A Hearth in the Wilds"
+scenario = "m1_first_hearth"
+briefing = "Three wagons have stopped beside a bend in an unnamed river, and the Aldermere families have chosen this valley as their new home. There is no roof yet, no fields, and only a handful of tools. Gather what the land offers, raise a Hall of your own, then build a Granary and a Sawpit, and guide the settlement into the Freehold era before the first frost arrives in 300 seconds."
+next = "m2_embers_at_dusk"
+
+[[mission]]
+id = "m2_embers_at_dusk"
+name = "Embers at Dusk"
+scenario = "m2_embers_at_dusk"
+briefing = "The first harvest is barely stored when watchfires appear on the ridge. Korvash raiders have pitched a camp in the eastern hills and are sending warbands down toward your granaries. Hold the hall through their dusk raids, then march east and burn the raiders' camp to end the threat."
+next = "m3_relic_road"
+
+[[mission]]
+id = "m3_relic_road"
+name = "The Relic Road"
+scenario = "m3_relic_road"
+briefing = "Word has reached Aldermere that the old abbey on the eastern downs has been rebuilt, but its altar lacks the relic that gives it meaning. A chaplain and a small guard must carry the relic across open country while Korvash outriders prowl the road. Bring the relic home and gather at the abbey, and the downs will have their sanctuary again."
+next = "m4_saltwind_crossing"
+
+[[mission]]
+id = "m4_saltwind_crossing"
+name = "The Saltwind Crossing"
+scenario = "m4_saltwind_crossing"
+briefing = "Saltreach corsairs have seized the far shore of the Saltwind and turned its harbor into a raiding base against Aldermere's coast. Your own harbor is ready, and a ferry waits at the shallows to carry soldiers across the deep channel. Build up your landing party, cross the water, and take the far shore — or burn the corsair hall to break their hold on the crossing."
+next = "m5_the_last_keep"
+
+[[mission]]
+id = "m5_the_last_keep"
+name = "The Last Keep"
+scenario = "m5_the_last_keep"
+briefing = "Durnholt's warlord has walled himself inside a stone keep in the northern crags, and his shieldbreakers are marching south to break Aldermere for good. Muster your army, bring down the walls, and destroy the keep before his counterattacks wear you down. Should the siege drag on, your masons can raise and complete the Great Monument to rally the whole valley and win the war outright."
+next = ""

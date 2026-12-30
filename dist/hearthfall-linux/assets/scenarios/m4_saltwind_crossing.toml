@@ -1,0 +1,2254 @@
+id = "m4_saltwind_crossing"
+name = "The Saltwind Crossing"
+briefing = "Saltreach corsairs have seized the far shore of the Saltwind and turned its harbor into a raiding base against Aldermere's coast. Your own harbor is ready, and a ferry waits at the shallows to carry soldiers across the deep channel. Build up your landing party, cross the water, and take the far shore — or burn the corsair hall to break their hold on the crossing."
+size = 40
+seed = 41
+
+[[player]]
+slot = 0
+name = "You"
+faction = "aldermere"
+team = 0
+ai = ""
+
+[[player]]
+slot = 1
+name = "Saltreach Corsairs"
+faction = "saltreach"
+team = 1
+ai = "standard"
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 0
+tile = [3, 16]
+
+[[object]]
+kind = "building"
+def = "harbor"
+player = 0
+tile = [13, 17]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [4, 21]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [5, 21]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [6, 21]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [7, 21]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 0
+tile = [9, 22]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 0
+tile = [10, 22]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 0
+tile = [11, 22]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [8, 23]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [9, 23]
+
+[[object]]
+kind = "unit"
+def = "ferry"
+player = 0
+tile = [17, 18]
+
+[[object]]
+kind = "unit"
+def = "fishing_skiff"
+player = 0
+tile = [17, 23]
+
+[[object]]
+kind = "unit"
+def = "war_galley"
+player = 0
+tile = [17, 26]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [2, 22]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [2, 23]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [3, 23]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [2, 12]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [3, 12]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [2, 13]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [3, 13]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [4, 12]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [8, 8]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [9, 8]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [8, 28]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [9, 28]
+
+[[object]]
+kind = "node"
+def = "shore_fish"
+player = 255
+tile = [17, 30]
+
+[[object]]
+kind = "node"
+def = "deep_fish"
+player = 255
+tile = [20, 30]
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 1
+tile = [33, 17]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [31, 23]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [32, 23]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [33, 23]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 1
+tile = [34, 25]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 1
+tile = [35, 25]
+
+[[object]]
+kind = "unit"
+def = "outrider"
+player = 1
+tile = [31, 14]
+
+[[object]]
+kind = "unit"
+def = "outrider"
+player = 1
+tile = [32, 14]
+
+[[paint]]
+tile = [15, 0]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 0]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 0]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 0]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 0]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 0]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 0]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 0]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 0]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 0]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 0]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 0]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 1]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 1]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 1]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 1]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 1]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 1]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 1]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 1]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 1]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 1]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 1]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 1]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 2]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 2]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 2]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 2]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 2]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 2]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 2]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 2]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 2]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 2]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 2]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 2]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 3]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 3]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 3]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 3]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 3]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 3]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 3]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 3]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 3]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 3]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 3]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 3]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 4]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 4]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 4]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 4]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 4]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 4]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 4]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 4]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 4]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 4]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 4]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 4]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 5]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 5]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 5]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 5]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 5]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 5]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 5]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 5]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 5]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 5]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 5]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 5]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 6]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 6]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 6]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 6]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 6]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 6]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 6]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 6]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 6]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 6]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 6]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 6]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 7]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 7]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 7]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 7]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 7]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 7]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 7]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 7]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 7]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 7]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 7]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 7]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 8]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 8]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 8]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 8]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 8]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 8]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 8]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 8]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 8]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 8]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 8]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 8]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 9]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 9]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 9]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 9]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 9]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 9]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 9]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 9]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 9]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 9]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 9]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 9]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 10]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 10]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 10]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 10]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 10]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 10]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 10]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 10]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 10]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 10]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 10]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 10]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 11]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 11]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 11]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 11]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 11]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 11]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 11]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 11]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 11]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 11]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 11]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 11]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 12]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 12]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 12]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 12]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 12]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 12]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 12]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 12]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 12]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 12]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 12]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 12]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 13]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 13]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 13]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 13]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 13]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 13]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 13]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 13]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 13]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 13]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 13]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 13]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 14]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 14]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 14]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 14]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 14]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 14]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 14]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 14]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 14]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 14]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 14]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 14]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 15]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 15]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 15]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 15]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 15]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 15]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 15]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 15]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 15]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 15]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 15]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 15]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 16]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 16]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 16]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 16]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 16]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 16]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 16]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 16]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 16]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 16]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 16]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 16]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 17]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 17]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 17]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 17]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 17]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 17]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 17]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 17]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 17]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 17]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 17]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 17]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 18]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 18]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 18]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 18]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 18]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 18]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 18]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 18]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 18]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 18]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 18]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 18]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 19]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 19]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 19]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 19]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 19]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 19]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 19]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 19]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 19]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 19]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 19]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 19]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 20]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 20]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 20]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 20]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 20]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 20]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 20]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 20]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 20]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 20]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 20]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 20]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 21]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 21]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 21]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 21]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 21]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 21]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 21]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 21]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 21]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 21]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 21]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 21]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 22]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 22]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 22]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 22]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 22]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 22]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 22]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 22]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 22]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 22]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 22]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 22]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 23]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 23]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 23]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 23]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 23]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 23]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 23]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 23]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 23]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 23]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 23]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 23]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 24]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 24]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 24]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 24]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 24]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 24]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 24]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 24]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 24]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 24]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 24]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 24]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 25]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 25]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 25]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 25]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 25]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 25]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 25]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 25]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 25]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 25]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 25]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 25]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 26]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 26]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 26]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 26]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 26]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 26]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 26]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 26]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 26]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 26]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 26]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 26]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 27]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 27]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 27]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 27]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 27]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 27]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 27]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 27]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 27]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 27]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 27]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 27]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 28]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 28]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 28]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 28]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 28]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 28]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 28]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 28]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 28]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 28]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 28]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 28]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 29]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 29]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 29]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 29]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 29]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 29]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 29]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 29]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 29]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 29]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 29]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 29]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 30]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 30]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 30]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 30]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 30]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 30]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 30]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 30]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 30]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 30]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 30]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 30]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 31]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 31]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 31]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 31]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 31]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 31]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 31]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 31]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 31]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 31]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 31]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 31]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 32]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 32]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 32]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 32]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 32]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 32]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 32]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 32]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 32]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 32]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 32]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 32]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 33]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 33]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 33]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 33]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 33]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 33]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 33]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 33]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 33]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 33]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 33]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 33]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 34]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 34]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 34]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 34]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 34]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 34]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 34]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 34]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 34]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 34]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 34]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 34]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 35]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 35]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 35]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 35]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 35]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 35]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 35]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 35]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 35]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 35]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 35]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 35]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 36]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 36]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 36]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 36]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 36]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 36]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 36]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 36]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 36]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 36]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 36]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 36]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 37]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 37]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 37]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 37]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 37]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 37]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 37]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 37]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 37]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 37]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 37]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 37]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 38]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 38]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 38]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 38]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 38]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 38]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 38]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 38]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 38]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 38]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 38]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 38]
+terrain = "sand"
+
+[[paint]]
+tile = [15, 39]
+terrain = "sand"
+
+[[paint]]
+tile = [16, 39]
+terrain = "shallows"
+
+[[paint]]
+tile = [17, 39]
+terrain = "shallows"
+
+[[paint]]
+tile = [18, 39]
+terrain = "shallows"
+
+[[paint]]
+tile = [19, 39]
+terrain = "deep_water"
+
+[[paint]]
+tile = [20, 39]
+terrain = "deep_water"
+
+[[paint]]
+tile = [21, 39]
+terrain = "deep_water"
+
+[[paint]]
+tile = [22, 39]
+terrain = "deep_water"
+
+[[paint]]
+tile = [23, 39]
+terrain = "shallows"
+
+[[paint]]
+tile = [24, 39]
+terrain = "shallows"
+
+[[paint]]
+tile = [25, 39]
+terrain = "shallows"
+
+[[paint]]
+tile = [26, 39]
+terrain = "sand"
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 2
+
+[[trigger.effect]]
+kind = "message"
+text = "Board your soldiers on the ferry and cross the Saltwind. You can also land a party on the far shore while your war galley covers the channel."
+
+[[trigger.effect]]
+kind = "move_camera"
+tile = [13, 18]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 35
+
+[[trigger.effect]]
+kind = "message"
+text = "Corsair levies are gathering on the eastern beach. They will try to block your landing."
+
+[[trigger.effect]]
+kind = "spawn"
+def = "levy"
+player = 1
+tile = [31, 29]
+count = 3
+
+[[trigger.effect]]
+kind = "spawn"
+def = "bowman"
+player = 1
+tile = [33, 30]
+count = 2
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 80
+
+[[trigger.effect]]
+kind = "message"
+text = "More corsairs are marching from the north. Land your troops and secure the beachhead!"
+
+[[trigger.effect]]
+kind = "spawn"
+def = "levy"
+player = 1
+tile = [31, 9]
+count = 4
+
+[[trigger.effect]]
+kind = "spawn"
+def = "outrider"
+player = 1
+tile = [33, 10]
+count = 2
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "units_in_area"
+player = 0
+tile = [33, 33]
+radius = 4
+count = 3
+
+[[trigger.effect]]
+kind = "message"
+text = "Your soldiers have landed on the far shore. The Saltwind crossing is open."
+
+[[trigger.effect]]
+kind = "win"
+player = 0
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "object_destroyed"
+def = "hall"
+player = 1
+
+[[trigger.effect]]
+kind = "message"
+text = "The corsair hall is in ruins. Saltreach's grip on the crossing is broken."
+
+[[trigger.effect]]
+kind = "win"
+player = 0

@@ -2,9 +2,7 @@
 
 use hf_core::{DefId, EntityId, PlayerId};
 use hf_sim::{BuildingState, Command, Entity, World};
-use macroquad::prelude::{
-    Color, KeyCode, draw_rectangle, draw_rectangle_lines, draw_text, is_key_pressed,
-};
+use macroquad::prelude::{Color, KeyCode, is_key_pressed};
 
 /// Width of the overlay panel in pixels.
 pub const PANEL_W: f32 = 300.0;
@@ -102,6 +100,9 @@ pub struct QueuePanel {
     pub open: bool,
 }
 
+#[path = "queue_draw.rs"]
+mod queue_draw;
+
 impl QueuePanel {
     pub fn new() -> Self {
         Self::default()
@@ -115,51 +116,6 @@ impl QueuePanel {
     pub fn handle_input(&mut self) {
         if is_key_pressed(KeyCode::Tab) {
             self.toggle();
-        }
-    }
-
-    /// Draws the overlay in the upper-right when open; nothing when closed.
-    pub fn draw(&self, world: &World, player: PlayerId, vp: (f32, f32)) {
-        if !self.open {
-            return;
-        }
-        let rows = entries(world, player);
-        let line_count: usize = rows
-            .iter()
-            .map(|row| 1 + row.items.len() + usize::from(row.research.is_some()))
-            .sum::<usize>()
-            .max(1);
-        let x = (vp.0 - PANEL_RIGHT_INSET - PANEL_W).max(4.0);
-        let y = PANEL_TOP;
-        let height = PAD * 2.0 + TITLE_FONT + line_count as f32 * LINE_H;
-        draw_rectangle(x, y, PANEL_W, height, PANEL_BG);
-        draw_rectangle_lines(x, y, PANEL_W, height, 1.0, PANEL_BORDER);
-        draw_text(
-            "Production",
-            x + PAD,
-            y + PAD + TITLE_FONT,
-            TITLE_FONT,
-            TITLE_COLOR,
-        );
-        let text_x = x + PAD;
-        let mut baseline = y + PAD + TITLE_FONT + LINE_H;
-        if rows.is_empty() {
-            draw_text("No production", text_x, baseline, LINE_FONT, EMPTY_COLOR);
-            return;
-        }
-        for row in &rows {
-            draw_text(&row.name, text_x, baseline, LINE_FONT, BUILDING_COLOR);
-            baseline += LINE_H;
-            for (name, ticks) in &row.items {
-                let line = format!("  {name}  {ticks}t");
-                draw_text(&line, text_x, baseline, LINE_FONT, ITEM_COLOR);
-                baseline += LINE_H;
-            }
-            if let Some((name, ticks)) = &row.research {
-                let line = format!("  Research: {name}  {ticks}t");
-                draw_text(&line, text_x, baseline, LINE_FONT, RESEARCH_COLOR);
-                baseline += LINE_H;
-            }
         }
     }
 }

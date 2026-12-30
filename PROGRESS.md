@@ -1,5 +1,5 @@
 ## Current task
-Phase 22 (M21 Editor and campaign, tasks 21.1–21.9) done — next: phase 23 (M22 Finish)
+Phase 23 (M22 Finish, tasks 22.1–22.6) done
 
 ## Done
 - 0.1 — workspace skeleton — hermes
@@ -121,6 +121,12 @@ Phase 22 (M21 Editor and campaign, tasks 21.1–21.9) done — next: phase 23 (M
 - 21.1–21.9 — phase 22 review fixes (round 3 / 22c): added `relics { player, count }` scenario trigger condition backed by `Player.relics` and required it alongside `units_in_area` in M3's win trigger (`m3_win_requires_three_units_in_abbey_and_a_delivered_relic` in `hf_sim/tests/scenario_assets.rs`, `relics_condition_parses_and_validates` in `hf_data/tests/scenario.rs`); removed the missing-file early return in `hf_data/tests/campaign_text.rs`; `scenario_roundtrip` now fails loudly instead of falling back to `scen.clone()` — hermes
 - 21.1–21.9 — phase 22 review fixes (round 22e): editor Test Play Escape works after a win/lose trigger and the editor-origin post-game shows `Back to editor` via `ScenarioScreens::scenario_back_label()`; `finish_scenario_exit` restores the editor and clears `editor_saved`, with headless coverage in `tests/scenario_play.rs::editor_postgame_escape_and_back_restore_editor_and_clear_saved` — hermes
 - 21.1–21.9 — phase 22 review fixes (round 22f): `spawn_units` resolves the unit def once and builds its pass grid with `crate::path::layer_for(unit)` so ship/amphibious `Effect::Spawn` works on water (`hf_sim/tests/trigger_water_spawn.rs`); the post-game back-button hit test is now the public pure helper `app_scenario::postgame_back_clicked` shared by `scenario_postgame_frame` and `tests/scenario_play.rs`, which drives Escape and a simulated centre click through `ScenarioScreens::finish_scenario_exit` — hermes
+- 22.1 — options and accessibility: persistent `settings.toml` at `~/.config/hearthfall/settings.toml` (`Settings` with serde defaults, clamping, missing-file creation, corrupt-file fallback; `scaled(px, &Settings)`), Video/Audio/Gameplay/Hotkeys Options pages with pure `OptionAction`/`options_actions` hit testing, Save/Back, `--demo options`, colour-blind palettes in `render/player_colour.rs` and palette-aware unit tint, UI scale applied to HUD/command/queue panels — hermes
+- 22.2 — audio and music hooks: `Audio` wrapper in `audio.rs` with `set_volumes(master, music, sfx)`, looping `play_music(assets_dir, name)` for `assets/music/<name>.wav` (missing file ignored), `stop_music`, per-sound amplitude through `PlaySoundParams`; client plays `ambient` on the menu and stops it in matches; volumes come from `Settings` — hermes
+- 22.3 — `sim_bench` binary (generated map, mixed units per player, scripted AttackMove every 200 ticks, avg/p95 wall time + checksum print) and headless tests; performance pass replaced per-unit full-entity target scans with a per-tile spatial grid (`World::target_grid`), release 8 players/1600 units/500 ticks went from avg 49.5 ms (p95 57.5 ms) to avg 4.7 ms (p95 5.0 ms) with the same checksum — hermes
+- 22.4 — packaging: `packaging/package.sh` stages `dist/hearthfall-linux/` (hearthfall, hf_server, gen_assets, sim_bench, replay_verify, ai_match, assets, docs, README, run.sh) and tars `dist/hearthfall-linux.tar.gz`; `packaging/package.ps1` stages `hearthfall-windows/` and zips it; `docs/RUNNING.md` covers build, host/join, LAN/direct connect, files, mods and packaging; mod overlay implemented in `hf_data::load_from_dir`/`load_default` over `mods/*/data` — hermes
+- 22.5 — `README.md` rewritten: features (eras, factions, maps, modes, multiplayer, editor, campaign), run/demo flags, controls/hotkeys, architecture, tests, history pointers, known limits (lockstep exposes full state) — hermes
+- 22.6 — optional matchmaking/ratings skipped and recorded in `docs/DECISIONS.md` (22.1–22.5 priority; relay remains direct/LAN only) — hermes
 
 ## Blocked
 
@@ -186,3 +192,6 @@ xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo repla
 cargo test -p hf_client --test editor --test scenario_play
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo editor --frames 20 --screenshot docs/screenshots/phase22_editor.png
 xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo campaign --frames 20 --screenshot docs/screenshots/phase22_campaign.png
+cargo run --release -q -p hf_tools --bin sim_bench -- --players 8 --units 1600 --ticks 500
+sh packaging/package.sh && ls -l dist | head
+xvfb-run -a -s "-screen 0 1280x720x24" cargo run -q -p hf_client -- --demo options --frames 20 --screenshot docs/screenshots/phase23.png

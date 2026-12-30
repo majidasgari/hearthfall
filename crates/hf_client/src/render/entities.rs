@@ -124,6 +124,10 @@ fn frame_key(unit_key: &str, anim: &str, facing: u8, idx: u32) -> String {
     format!("unit/{unit_key}/{anim}/{facing}/{idx}")
 }
 
+#[path = "player_colour.rs"]
+mod player_colour;
+pub use player_colour::{PlayerColour, player_colour};
+
 /// Player colour tint; non-player owners (neutral/nature) draw white.
 fn owner_tint(owner: PlayerId) -> Color {
     if !owner.is_player() {
@@ -297,6 +301,8 @@ pub struct UnitFrame<'a> {
     pub reveal_all: bool,
     /// Selected building, whose attack range is outlined when it is a tower.
     pub selected_building: Option<EntityId>,
+    /// Player colour palette (normal or colour-blind).
+    pub palette: PlayerColour,
 }
 
 /// Draws every unit entity visible to the local player in painter's order
@@ -350,7 +356,13 @@ pub fn draw_units(world: &World, view: &UnitFrame<'_>) {
         if selected {
             draw_selection_ring(draw.sx, draw.sy);
         }
-        let tint = owner_tint(draw.entity.owner);
+        let tint = match view.palette {
+            PlayerColour::Normal => owner_tint(draw.entity.owner),
+            PlayerColour::ColourBlind if draw.entity.owner.is_player() => {
+                player_colour(PlayerColour::ColourBlind, draw.entity.owner.0)
+            }
+            PlayerColour::ColourBlind => WHITE,
+        };
         view.atlas.draw(&draw.key, cx, cy, 1.0, tint);
         if selected {
             draw_selection_bracket(cx, cy);
@@ -363,3 +375,4 @@ pub fn draw_units(world: &World, view: &UnitFrame<'_>) {
 mod tests {
     include!("entities_tests.rs");
 }
+// Fixed contract palettes: closest pairs are 0.35 (normal 3/6) and 0.29 (colour-blind 1/6).

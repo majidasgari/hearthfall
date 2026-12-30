@@ -1,10 +1,16 @@
 //! Sound loading and event-to-sound playback with a per-name throttle.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll, Waker};
 
 use hf_sim::{ProjectileKind, SimEvent};
-use macroquad::audio::{PlaySoundParams, Sound, load_sound, play_sound};
+use macroquad::audio::{
+    PlaySoundParams, Sound, load_sound, load_sound_from_bytes, play_sound, set_sound_volume,
+    stop_sound,
+};
 use macroquad::prelude::get_time;
 
 /// Every sound loaded from `<assets_dir>/sounds/<name>.wav`, in file order.
@@ -41,11 +47,22 @@ const THROTTLE_SECONDS: f64 = 0.080;
 const VOLUME: f32 = 1.0;
 
 /// Loaded sound handles (a missing file is stored as `None` and plays silently).
-#[derive(Default)]
 pub struct Sounds {
     sounds: BTreeMap<&'static str, Option<Sound>>,
     /// Time of the last actual playback of each name, in seconds since startup.
     last_played: RefCell<BTreeMap<&'static str, f64>>,
+    /// Current sfx gain (`master * sfx`), applied to every play call.
+    gain: Cell<f32>,
+}
+
+impl Default for Sounds {
+    fn default() -> Self {
+        Sounds {
+            sounds: BTreeMap::new(),
+            last_played: RefCell::new(BTreeMap::new()),
+            gain: Cell::new(1.0),
+        }
+    }
 }
 
 /// Loads the 24 game sounds from `<assets_dir>/sounds/<name>.wav`.
@@ -62,6 +79,7 @@ pub async fn load_sounds(assets_dir: &str) -> Sounds {
     Sounds {
         sounds,
         last_played: RefCell::new(BTreeMap::new()),
+        gain: Cell::new(1.0),
     }
 }
 
@@ -134,9 +152,24 @@ impl Sounds {
             sound,
             PlaySoundParams {
                 looped: false,
-                volume: VOLUME,
+                volume: VOLUME * self.gain.get(),
             },
         );
+    }
+
+    /// Sets the sfx amplitude multiplier (`0.0..=1.0`); non-finite values clamp to 0.
+    pub fn set_gain(&self, gain: f32) {
+        let value = if gain.is_finite() {
+            gain.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.gain.set(value);
+    }
+
+    /// Current sfx gain.
+    pub fn gain(&self) -> f32 {
+        self.gain.get()
     }
 
     /// Maps a simulation event to its sound and plays it if it has one.
@@ -147,117 +180,133 @@ impl Sounds {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use hf_core::{DefId, EntityId, PlayerId, Pos};
-    use hf_sim::SimEvent;
+/// Master/music/sfx volume settings in permille (`0..=1000`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Volumes {
+    pub master: u32,
+    pub music: u32,
+    pub sfx: u32,
+}
 
-    use super::{SOUND_NAMES, sound_for_event, throttle_ready};
-
-    #[test]
-    fn loads_exactly_the_24_spec_sounds() {
-        let expected = [
-            "click",
-            "select",
-            "command_ack",
-            "build_place",
-            "build_done",
-            "train_done",
-            "attack_sword",
-            "attack_arrow",
-            "attack_siege",
-            "hit_melee",
-            "hit_building",
-            "unit_die",
-            "building_collapse",
-            "gather_food",
-            "gather_wood",
-            "gather_gold",
-            "gather_stone",
-            "drop_off",
-            "research_done",
-            "era_up",
-            "bell",
-            "alert_attack",
-            "convert",
-            "fanfare",
-        ];
-        assert_eq!(SOUND_NAMES.len(), 24);
-        assert_eq!(expected.len(), SOUND_NAMES.len());
-        for name in expected {
-            assert!(SOUND_NAMES.contains(&name), "missing sound name {name}");
+impl Volumes {
+    fn clamped(master: u32, music: u32, sfx: u32) -> Self {
+        Volumes {
+            master: master.min(1000),
+            music: music.min(1000),
+            sfx: sfx.min(1000),
         }
     }
 
-    #[test]
-    fn events_map_to_their_sounds() {
-        let target = EntityId {
-            index: 1,
-            generation: 0,
-        };
-        let by = EntityId {
-            index: 2,
-            generation: 0,
-        };
-        let pos = Pos::new(1_000, 2_000);
-        let projectile_fired = |kind: u8| SimEvent::ProjectileFired {
-            from: pos,
-            to: pos,
-            kind,
-        };
-        let projectile_hit = |kind: u8| SimEvent::ProjectileHit { to: pos, kind };
-        let cases = [
-            (SimEvent::Attacked { target, by }, "attack_sword"),
-            (
-                SimEvent::Dealt {
-                    target,
-                    amount: 5,
-                    by: PlayerId(0),
-                },
-                "hit_melee",
-            ),
-            (projectile_fired(0), "attack_arrow"),
-            (projectile_fired(3), "attack_arrow"),
-            (projectile_fired(1), "attack_siege"),
-            (projectile_fired(2), "attack_siege"),
-            (projectile_fired(4), "attack_siege"),
-            (projectile_fired(5), "attack_siege"),
-            (projectile_fired(6), "attack_siege"),
-            (projectile_hit(0), "hit_melee"),
-            (projectile_hit(3), "hit_melee"),
-            (projectile_hit(1), "hit_building"),
-            (projectile_hit(2), "hit_building"),
-            (projectile_hit(4), "hit_building"),
-            (projectile_hit(5), "hit_building"),
-            (projectile_hit(6), "hit_building"),
-            (SimEvent::Died { id: target }, "unit_die"),
-            (SimEvent::Built { id: target }, "build_done"),
-            (
-                SimEvent::Trained {
-                    player: PlayerId(0),
-                    def: DefId(1),
-                },
-                "train_done",
-            ),
-            (
-                SimEvent::ResearchDone {
-                    player: PlayerId(0),
-                    def: DefId(1),
-                },
-                "research_done",
-            ),
-        ];
-        for (event, expected) in cases {
-            assert_eq!(sound_for_event(&event), Some(expected), "{event:?}");
-        }
+    fn sfx_gain(self) -> f32 {
+        self.master as f32 / 1000.0 * (self.sfx as f32 / 1000.0)
     }
 
-    #[test]
-    fn throttle_allows_one_play_per_80_ms() {
-        assert!(throttle_ready(None, 0.0));
-        assert!(throttle_ready(None, 3.5));
-        assert!(!throttle_ready(Some(10.0), 10.0));
-        assert!(!throttle_ready(Some(10.0), 10.079));
-        assert!(throttle_ready(Some(10.0), 10.081));
+    fn music_gain(self) -> f32 {
+        self.master as f32 / 1000.0 * (self.music as f32 / 1000.0)
     }
 }
+
+/// Sound effects plus one looping music track and their volume hooks (task 22.2).
+pub struct Audio {
+    sounds: Sounds,
+    music: Option<Sound>,
+    music_name: Option<String>,
+    volumes: Volumes,
+}
+
+/// Polls a future that is ready immediately on native targets (`load_sound_from_bytes`).
+fn poll_ready<F: Future>(future: F) -> Option<F::Output> {
+    let waker = Waker::noop();
+    let mut cx = Context::from_waker(waker);
+    let mut future = std::pin::pin!(future);
+    match Pin::new(&mut future).poll(&mut cx) {
+        Poll::Ready(value) => Some(value),
+        Poll::Pending => None,
+    }
+}
+
+impl Audio {
+    /// Loads the 24 game sounds and creates an audio state at full volume.
+    pub async fn load(assets_dir: &str) -> Self {
+        Audio {
+            sounds: load_sounds(assets_dir).await,
+            music: None,
+            music_name: None,
+            volumes: Volumes::clamped(1000, 1000, 1000),
+        }
+    }
+
+    /// Sets master/music/sfx volumes in permille; applies sfx gain immediately and
+    /// updates the playing music volume. Returns the resulting effective gains.
+    pub fn set_volumes(&mut self, master: u32, music: u32, sfx: u32) {
+        self.volumes = Volumes::clamped(master, music, sfx);
+        self.sounds.set_gain(self.volumes.sfx_gain());
+        if let Some(sound) = &self.music {
+            set_sound_volume(sound, self.volumes.music_gain());
+        }
+    }
+
+    /// Current volume configuration in permille.
+    pub fn volumes(&self) -> Volumes {
+        self.volumes
+    }
+
+    /// Name of the music track currently loaded, if any.
+    pub fn music_name(&self) -> Option<&str> {
+        self.music_name.as_deref()
+    }
+
+    /// True while a music track is loaded and playing.
+    pub fn music_playing(&self) -> bool {
+        self.music.is_some()
+    }
+
+    /// Loads and loops `assets_dir/music/<name>.wav` when the file exists.
+    ///
+    /// A missing or undecodable file is silently ignored (it stops any previous track).
+    /// Calling this with the already playing track is a no-op.
+    pub fn play_music(&mut self, assets_dir: &str, name: &str) {
+        if self.music.is_some() && self.music_name.as_deref() == Some(name) {
+            return;
+        }
+        self.stop_music();
+        let path = format!("{assets_dir}/music/{name}.wav");
+        let Ok(bytes) = std::fs::read(&path) else {
+            return;
+        };
+        let Some(Ok(sound)) = poll_ready(load_sound_from_bytes(&bytes)) else {
+            return;
+        };
+        play_sound(
+            &sound,
+            PlaySoundParams {
+                looped: true,
+                volume: self.volumes.music_gain(),
+            },
+        );
+        self.music = Some(sound);
+        self.music_name = Some(name.to_owned());
+    }
+
+    /// Stops and unloads the current music track.
+    pub fn stop_music(&mut self) {
+        if let Some(sound) = self.music.take() {
+            stop_sound(&sound);
+        }
+        self.music_name = None;
+    }
+
+    /// Plays a named sfx unless throttled or missing.
+    pub fn play(&self, name: &str) {
+        self.sounds.play(name);
+    }
+
+    /// Maps a simulation event to its sound and plays it.
+    pub fn play_for_event(&self, ev: &SimEvent) {
+        self.sounds.play_for_event(ev);
+    }
+}
+
+#[cfg(test)]
+#[path = "audio_tests.rs"]
+mod tests;

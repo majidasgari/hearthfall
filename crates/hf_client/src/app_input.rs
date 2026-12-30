@@ -190,7 +190,11 @@ impl App {
             self.camera.clamp_to_map(&self.map, vp);
         }
 
-        let (edge_x, edge_y) = edge_axes(mouse, vp);
+        let (edge_x, edge_y) = if self.settings.edge_scroll {
+            edge_axes(mouse, vp)
+        } else {
+            (0.0, 0.0)
+        };
         if edge_x != 0.0 || edge_y != 0.0 {
             let step = EDGE_SCROLL_SPEED * dt / zoom;
             self.camera.pan_iso(edge_x * step, edge_y * step);

@@ -6,6 +6,7 @@ use hf_sim::{Entity, Order, PlayerId, UnitState, World};
 use macroquad::prelude::{Color, WHITE, draw_rectangle, draw_text, measure_text, screen_width};
 
 use crate::selection::Selection;
+use crate::settings::{Settings, scaled};
 
 /// Height of the top bar in screen pixels.
 const BAR_HEIGHT: f32 = 36.0;
@@ -44,28 +45,53 @@ pub fn gatherer_counts(world: &World, player: PlayerId) -> [u16; 4] {
     counts
 }
 
-/// Draws the top HUD bar: stockpiles with gatherer counts, idle units and population.
+/// Draws the top HUD bar at the default UI scale.
+pub fn draw_hud(world: &World, player: PlayerId, sel: &Selection) {
+    draw_hud_scaled(world, player, sel, &Settings::default());
+}
+
+/// Draws the top HUD bar scaled by `settings` (task 22.1 accessibility).
 ///
 /// `_sel` is reserved for selection-dependent HUD work in a later phase.
-pub fn draw_hud(world: &World, player: PlayerId, _sel: &Selection) {
+pub fn draw_hud_scaled(world: &World, player: PlayerId, _sel: &Selection, settings: &Settings) {
     let stockpile = world.player(player).map_or([0; 4], |p| p.resources);
     let gatherers = gatherer_counts(world, player);
     let idle = idle_unit_count(world, player);
     let used = world.pop_used(player);
     let cap = world.pop_cap(player);
 
-    draw_rectangle(0.0, 0.0, screen_width(), BAR_HEIGHT, BAR_COLOR);
+    let bar_height = scaled(BAR_HEIGHT, settings);
+    let text_y = scaled(TEXT_Y, settings);
+    let font_size = scaled(f32::from(FONT_SIZE), settings).round().max(1.0) as u16;
+    let start_x = scaled(START_X, settings);
+    let count_gap = scaled(COUNT_GAP, settings);
+    let group_gap = scaled(GROUP_GAP, settings);
+    draw_rectangle(0.0, 0.0, screen_width(), bar_height, BAR_COLOR);
 
-    let mut x = START_X;
+    let mut x = start_x;
     for (resource, name) in RESOURCE_NAMES.iter().enumerate() {
         let amount = format!("{name} {}", stockpile[resource] / 1000);
-        x = paint_text(&amount, x) + COUNT_GAP;
-        x = paint_text(&gatherers[resource].to_string(), x) + GROUP_GAP;
+        x = paint_text(&amount, x, font_size, text_y) + count_gap;
+        x = paint_text(&gatherers[resource].to_string(), x, font_size, text_y) + group_gap;
     }
-    x = paint_text(&format!("Idle {idle}"), x) + GROUP_GAP;
-    x = paint_text(&format!("Pop {used}/{cap}"), x) + GROUP_GAP;
+    x = paint_text(&format!("Idle {idle}"), x, font_size, text_y) + group_gap;
+    x = paint_text(&format!("Pop {used}/{cap}"), x, font_size, text_y) + group_gap;
     let era = world.player(player).map_or(1, |p| p.era);
-    paint_text(era_label(era), x);
+    paint_text(era_label(era), x, font_size, text_y);
+}
+
+/// X starts of consecutive HUD entries given their widths and the gap after each.
+///
+/// Pure layout helper used by draw code and the minimum-scale layout test.
+pub fn layout_entries(widths: &[f32], gaps: &[f32], settings: &Settings) -> Vec<f32> {
+    let mut x = scaled(START_X, settings);
+    let mut starts = Vec::with_capacity(widths.len());
+    for (index, width) in widths.iter().enumerate() {
+        starts.push(x);
+        let gap = gaps.get(index).copied().unwrap_or(0.0);
+        x += width + scaled(gap, settings);
+    }
+    starts
 }
 
 /// Roman numeral and name of an era (SPEC 5.1).
@@ -79,9 +105,9 @@ pub fn era_label(era: u8) -> &'static str {
 }
 
 /// Paints one white HUD text at `x` and returns the x coordinate just past it.
-fn paint_text(text: &str, x: f32) -> f32 {
-    let width = measure_text(text, None, FONT_SIZE, 1.0).width;
-    draw_text(text, x, TEXT_Y, f32::from(FONT_SIZE), WHITE);
+fn paint_text(text: &str, x: f32, font_size: u16, baseline: f32) -> f32 {
+    let width = measure_text(text, None, font_size, 1.0).width;
+    draw_text(text, x, baseline, f32::from(font_size), WHITE);
     x + width
 }
 
@@ -270,5 +296,29 @@ mod tests {
         assert_eq!(era_label(3), "Era III Stronghold");
         assert_eq!(era_label(4), "Era IV Dominion");
         assert_eq!(era_label(0), "Era IV Dominion");
+    }
+
+    #[test]
+    fn hud_lays_out_at_minimum_scale() {
+        use crate::settings::{MIN_UI_SCALE_PERMILLE, Settings};
+        let settings = Settings {
+            ui_scale_permille: MIN_UI_SCALE_PERMILLE,
+            ..Settings::default()
+        };
+        let widths = [
+            90.0, 18.0, 90.0, 18.0, 90.0, 18.0, 90.0, 18.0, 70.0, 100.0, 150.0,
+        ];
+        let gaps = [8.0, 28.0, 8.0, 28.0, 8.0, 28.0, 8.0, 28.0, 28.0, 28.0, 0.0];
+        let starts = super::layout_entries(&widths, &gaps, &settings);
+        assert_eq!(starts.len(), widths.len());
+        for pair in starts.windows(2) {
+            assert!(pair[1] > pair[0], "entries overlap: {starts:?}");
+        }
+        let last = starts[starts.len() - 1] + widths[widths.len() - 1];
+        assert!(last <= 1280.0, "HUD overflows 1280 px at 75%: {last}");
+        let font = crate::settings::scaled(f32::from(super::FONT_SIZE), &settings);
+        assert!((12.0..=20.0).contains(&font));
+        let bar = crate::settings::scaled(super::BAR_HEIGHT, &settings);
+        assert!(bar > 0.0 && bar < super::BAR_HEIGHT);
     }
 }

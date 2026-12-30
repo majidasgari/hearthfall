@@ -1,0 +1,189 @@
+id = "m1_first_hearth"
+name = "A Hearth in the Wilds"
+briefing = "Three wagons have stopped beside a bend in an unnamed river, and the Aldermere families have chosen this valley as their new home. There is no roof yet, no fields, and only a handful of tools. Gather what the land offers, raise a Hall of your own, then build a Granary and a Sawpit, and guide the settlement into the Freehold era before the first frost arrives in 300 seconds."
+size = 64
+seed = 11
+
+[[player]]
+slot = 0
+name = "You"
+faction = "aldermere"
+team = 0
+ai = ""
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [27, 33]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [28, 33]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [29, 33]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [30, 33]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [24, 26]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [23, 27]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [22, 26]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [24, 25]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [34, 26]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [35, 26]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [34, 27]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [35, 27]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [34, 28]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [36, 25]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [24, 36]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [25, 36]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [34, 36]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [35, 36]
+
+[[object]]
+kind = "node"
+def = "goat"
+player = 255
+tile = [20, 30]
+
+[[object]]
+kind = "node"
+def = "elk"
+player = 255
+tile = [40, 38]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 2
+
+[[trigger.effect]]
+kind = "message"
+text = "Welcome to the valley. Put your Settlers on berries, trees, gold and stone, then raise a Hall: it costs 300 timber and 120 stone. Once the Hall stands, build a Granary and a Sawpit, stockpile 450 food, and advance to Freehold before the first frost."
+
+[[trigger.effect]]
+kind = "move_camera"
+tile = [30, 30]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 90
+
+[[trigger.effect]]
+kind = "message"
+text = "The days are growing shorter. Keep gathering food and timber, finish the Hall, Granary and Sawpit, and advance to Freehold before the first frost."
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "research"
+player = 0
+tech = "era_2"
+
+[[trigger.effect]]
+kind = "message"
+text = "Aldermere has reached the Freehold era. The valley is yours to keep."
+
+[[trigger.effect]]
+kind = "win"
+player = 0
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 300
+
+[[trigger.effect]]
+kind = "message"
+text = "Winter has arrived before the settlement could become a Freehold. The families pack their wagons and move on."
+
+[[trigger.effect]]
+kind = "lose"
+player = 0

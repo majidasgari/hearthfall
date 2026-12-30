@@ -43,6 +43,7 @@ pub mod render;
 pub mod scenario_flow;
 pub mod screens;
 pub mod selection;
+pub mod settings;
 pub mod setup;
 pub mod sheet;
 pub mod timing;

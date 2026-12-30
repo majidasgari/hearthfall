@@ -1,8 +1,6 @@
 //! Loading and assembling the unit, building, node and technology tables.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
 
 use hf_core::{DefId, RES_SCALE, TICK_MS, TICKS_PER_SECOND};
 use serde::{Deserialize, Serialize};
@@ -87,29 +85,10 @@ impl GameData {
         self.building_ids.len()
     }
 }
-/// Loads the definitions embedded from `assets/data`.
-pub fn load_default() -> Result<GameData, LoadError> {
-    load_from_str(
-        include_str!("../../../assets/data/units.toml"),
-        include_str!("../../../assets/data/buildings.toml"),
-        include_str!("../../../assets/data/resources.toml"),
-        include_str!("../../../assets/data/techs.toml"),
-        include_str!("../../../assets/data/factions.toml"),
-    )
-}
-pub fn load_from_dir(dir: &Path) -> Result<GameData, LoadError> {
-    let units = read_toml(dir, UNITS_FILE)?;
-    let buildings = read_toml(dir, BUILDINGS_FILE)?;
-    let resources = read_toml(dir, RESOURCES_FILE)?;
-    let techs = read_toml(dir, TECHS_FILE)?;
-    let factions = read_toml(dir, FACTION_FILE)?;
-    load_from_str(&units, &buildings, &resources, &techs, &factions)
-}
-fn read_toml(dir: &Path, file: &str) -> Result<String, LoadError> {
-    let path = dir.join(file);
-    fs::read_to_string(&path)
-        .map_err(|error| load_error!(file, "failed to read {}: {error}", path.display()))
-}
+pub use load_mods::{load_default, load_from_dir};
+#[path = "load_mods.rs"]
+mod load_mods;
+
 pub fn load_from_str(
     units_toml: &str,
     buildings_toml: &str,

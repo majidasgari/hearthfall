@@ -1,0 +1,278 @@
+id = "m3_relic_road"
+name = "The Relic Road"
+briefing = "Word has reached Aldermere that the old abbey on the eastern downs has been rebuilt, but its altar lacks the relic that gives it meaning. A chaplain and a small guard must carry the relic across open country while Korvash outriders prowl the road. Bring the relic home and gather at the abbey, and the downs will have their sanctuary again."
+size = 64
+seed = 37
+
+[[player]]
+slot = 0
+name = "You"
+faction = "aldermere"
+team = 0
+ai = ""
+
+[[player]]
+slot = 1
+name = "Korvash Outriders"
+faction = "korvash"
+team = 1
+ai = "standard"
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 0
+tile = [8, 8]
+
+[[object]]
+kind = "building"
+def = "abbey"
+player = 0
+tile = [46, 46]
+
+[[object]]
+kind = "unit"
+def = "chaplain"
+player = 0
+tile = [13, 13]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 0
+tile = [12, 14]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 0
+tile = [13, 14]
+
+[[object]]
+kind = "unit"
+def = "footman"
+player = 0
+tile = [14, 14]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [11, 13]
+
+[[object]]
+kind = "unit"
+def = "bowman"
+player = 0
+tile = [12, 13]
+
+[[object]]
+kind = "relic"
+def = "relic"
+player = 255
+tile = [14, 15]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [8, 13]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [9, 13]
+
+[[object]]
+kind = "unit"
+def = "settler"
+player = 0
+tile = [10, 13]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [6, 14]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [6, 15]
+
+[[object]]
+kind = "node"
+def = "berry_bush"
+player = 255
+tile = [7, 15]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [4, 8]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [4, 9]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [5, 8]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [4, 10]
+
+[[object]]
+kind = "node"
+def = "tree"
+player = 255
+tile = [5, 10]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [9, 5]
+
+[[object]]
+kind = "node"
+def = "gold"
+player = 255
+tile = [10, 5]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [15, 6]
+
+[[object]]
+kind = "node"
+def = "stone"
+player = 255
+tile = [16, 6]
+
+[[object]]
+kind = "building"
+def = "hall"
+player = 1
+tile = [52, 8]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [51, 13]
+
+[[object]]
+kind = "unit"
+def = "levy"
+player = 1
+tile = [52, 13]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 2
+
+[[trigger.effect]]
+kind = "message"
+text = "Take the chaplain and the relic east to the rebuilt abbey. Keep the guards close and watch the road for Korvash raiders."
+
+[[trigger.effect]]
+kind = "move_camera"
+tile = [13, 13]
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 40
+
+[[trigger.effect]]
+kind = "message"
+text = "Korvash levy are closing on the road ahead. Clear them out or slip past with the relic."
+
+[[trigger.effect]]
+kind = "spawn"
+def = "levy"
+player = 1
+tile = [26, 26]
+count = 4
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "timer"
+seconds = 80
+
+[[trigger.effect]]
+kind = "message"
+text = "Outriders and bowmen are sweeping in from the south-east. Push through to the abbey!"
+
+[[trigger.effect]]
+kind = "spawn"
+def = "outrider"
+player = 1
+tile = [36, 38]
+count = 2
+
+[[trigger.effect]]
+kind = "spawn"
+def = "bowman"
+player = 1
+tile = [38, 36]
+count = 2
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "units_in_area"
+player = 0
+tile = [47, 47]
+radius = 4
+count = 3
+
+[[trigger.condition]]
+kind = "relics"
+player = 0
+count = 1
+
+[[trigger.effect]]
+kind = "message"
+text = "The relic has reached the abbey. The sanctuary on the downs is consecrated at last."
+
+[[trigger.effect]]
+kind = "win"
+player = 0
+
+[[trigger]]
+once = true
+
+[[trigger.condition]]
+kind = "object_destroyed"
+def = "abbey"
+player = 0
+
+[[trigger.effect]]
+kind = "message"
+text = "The abbey has been destroyed. Without it, the relic has nowhere to rest."
+
+[[trigger.effect]]
+kind = "lose"
+player = 0

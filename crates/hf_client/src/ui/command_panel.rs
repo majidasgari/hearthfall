@@ -9,6 +9,7 @@ use macroquad::prelude::{
 };
 
 use crate::selection::Selection;
+use crate::settings::{Settings, scaled};
 use crate::ui::command_panel_actions::{self, PanelButton};
 
 /// Width and height of one command button in pixels.
@@ -88,20 +89,37 @@ const HOTKEYS: [KeyCode; BUTTON_COUNT] = [
 /// Slots 0..=14 fill the 3x5 grid, slot 15 sits on a fourth row below it
 /// (column 0) so the 16 hotkeys map one-to-one to the 16 slots.
 pub fn button_rect(index: usize, vp: (f32, f32)) -> Option<(f32, f32, f32, f32)> {
+    button_rect_scaled(index, vp, 1.0)
+}
+
+/// Rectangle of command button `index` at a UI `scale` multiplier.
+pub fn button_rect_scaled(
+    index: usize,
+    vp: (f32, f32),
+    scale: f32,
+) -> Option<(f32, f32, f32, f32)> {
     if index >= BUTTON_COUNT {
         return None;
     }
     let column = index % GRID_COLUMNS;
     let row = index / GRID_COLUMNS;
-    let x = GRID_MARGIN + column as f32 * BUTTON_STRIDE;
-    let y = vp.1 - GRID_MARGIN - BUTTON_SIZE - row as f32 * BUTTON_STRIDE;
-    Some((x, y, BUTTON_SIZE, BUTTON_SIZE))
+    let margin = GRID_MARGIN * scale;
+    let size = BUTTON_SIZE * scale;
+    let stride = BUTTON_STRIDE * scale;
+    let x = margin + column as f32 * stride;
+    let y = vp.1 - margin - size - row as f32 * stride;
+    Some((x, y, size, size))
 }
 
 /// Index of the command-panel button under `mouse`, if any.
 pub fn button_at(mouse: (f32, f32), vp: (f32, f32)) -> Option<usize> {
+    button_at_scaled(mouse, vp, 1.0)
+}
+
+/// Index of the command-panel button under `mouse` at a UI `scale` multiplier.
+pub fn button_at_scaled(mouse: (f32, f32), vp: (f32, f32), scale: f32) -> Option<usize> {
     for index in 0..BUTTON_COUNT {
-        let (x, y, width, height) = button_rect(index, vp)?;
+        let (x, y, width, height) = button_rect_scaled(index, vp, scale)?;
         if (x..x + width).contains(&mouse.0) && (y..y + height).contains(&mouse.1) {
             return Some(index);
         }
@@ -162,7 +180,28 @@ pub fn pointer_over(
     mouse: (f32, f32),
     vp: (f32, f32),
 ) -> bool {
-    let Some(index) = button_at(mouse, vp) else {
+    pointer_over_scaled(
+        world,
+        player,
+        selection,
+        building,
+        mouse,
+        vp,
+        &Settings::default(),
+    )
+}
+
+/// Scale-aware variant of [`pointer_over`].
+pub fn pointer_over_scaled(
+    world: &World,
+    player: PlayerId,
+    selection: &Selection,
+    building: Option<EntityId>,
+    mouse: (f32, f32),
+    vp: (f32, f32),
+    settings: &Settings,
+) -> bool {
+    let Some(index) = button_at_scaled(mouse, vp, scaled(1.0, settings)) else {
         return false;
     };
     let buttons =
@@ -184,24 +223,53 @@ pub fn draw_and_input(
     hotkeys: &crate::hotkeys::Hotkeys,
     vp: (f32, f32),
 ) -> Vec<PanelAction> {
+    draw_and_input_scaled(
+        world,
+        data,
+        player,
+        selection,
+        building,
+        hotkeys,
+        vp,
+        &Settings::default(),
+    )
+}
+
+/// Scale-aware variant of [`draw_and_input`].
+#[allow(clippy::too_many_arguments)]
+pub fn draw_and_input_scaled(
+    world: &World,
+    data: &GameData,
+    player: PlayerId,
+    selection: &Selection,
+    building: Option<EntityId>,
+    hotkeys: &crate::hotkeys::Hotkeys,
+    vp: (f32, f32),
+    settings: &Settings,
+) -> Vec<PanelAction> {
     let buttons = command_panel_actions::panel_buttons(world, data, player, selection, building);
     if buttons.is_empty() {
         return Vec::new();
     }
+    let scale = scaled(1.0, settings);
     let mouse = mouse_position();
-    let hovered = button_at(mouse, vp);
+    let hovered = button_at_scaled(mouse, vp, scale);
     for button in &buttons {
-        if let Some(rect) = button_rect(button.slot, vp) {
+        if let Some(rect) = button_rect_scaled(button.slot, vp, scale) {
             let action = format!("grid_{}", button.slot);
             let label = hotkeys.label(&action);
             let label = label
                 .as_deref()
                 .or_else(|| HOTKEY_LABELS.get(button.slot).copied());
-            draw_button(rect, button, hovered == Some(button.slot), label);
+            draw_button(rect, button, hovered == Some(button.slot), label, scale);
         }
     }
     if let Some(button) = hovered.and_then(|slot| buttons.iter().find(|b| b.slot == slot)) {
-        crate::ui::tooltip::draw_tooltip(&button.tooltip, mouse.0 + 12.0, mouse.1 + 12.0);
+        crate::ui::tooltip::draw_tooltip(
+            &button.tooltip,
+            mouse.0 + 12.0 * scale,
+            mouse.1 + 12.0 * scale,
+        );
     }
 
     let mut actions = Vec::new();
@@ -226,6 +294,7 @@ fn draw_button(
     button: &PanelButton,
     hovered: bool,
     hotkey_label: Option<&str>,
+    scale: f32,
 ) {
     let (x, y, width, height) = rect;
     let (background, border) = match (button.enabled, hovered) {
@@ -235,17 +304,18 @@ fn draw_button(
         (false, false) => (BUTTON_BACKGROUND_DISABLED, BUTTON_BORDER),
     };
     draw_rectangle(x, y, width, height, background);
-    draw_rectangle_lines(x, y, width, height, BORDER_THICKNESS, border);
+    draw_rectangle_lines(x, y, width, height, BORDER_THICKNESS * scale, border);
     let label_color = if button.enabled {
         LABEL_COLOR
     } else {
         LABEL_DISABLED_COLOR
     };
-    let label_size = if button.label.chars().count() > 2 {
+    let base_label = if button.label.chars().count() > 2 {
         LABEL_FONT_SIZE - 6
     } else {
         LABEL_FONT_SIZE
     };
+    let label_size = (base_label as f32 * scale).round().max(1.0) as u16;
     draw_text_centered(
         &button.label,
         x + width / 2.0,
@@ -261,9 +331,9 @@ fn draw_button(
         };
         draw_text(
             hotkey,
-            x + HOTKEY_INSET,
-            y + HOTKEY_BASELINE,
-            f32::from(HOTKEY_FONT_SIZE),
+            x + HOTKEY_INSET * scale,
+            y + HOTKEY_BASELINE * scale,
+            (f32::from(HOTKEY_FONT_SIZE) * scale).round().max(1.0),
             hotkey_color,
         );
     }

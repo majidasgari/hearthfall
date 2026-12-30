@@ -39,6 +39,7 @@ struct UnitInfo {
 /// Runs once per tick before movement planning. The entity iteration order is the
 /// store's deterministic order, so decisions never depend on map iteration.
 pub fn run(world: &mut World) {
+    rebuild_grid(world);
     let ids: Vec<EntityId> = world
         .entities
         .iter()
@@ -66,6 +67,62 @@ pub fn run(world: &mut World) {
             _ => {}
         }
     }
+}
+
+/// Rebuilds the per-tile entity index used by `acquire` (deterministic slot order).
+fn rebuild_grid(world: &mut World) {
+    let w = usize::from(world.map.width());
+    let h = usize::from(world.map.height());
+    if w == 0 || h == 0 {
+        world.target_grid.clear();
+        return;
+    }
+    let cells = w * h;
+    if world.target_grid.len() != cells {
+        world.target_grid = vec![Vec::new(); cells];
+    } else {
+        for cell in &mut world.target_grid {
+            cell.clear();
+        }
+    }
+    for entity in world.entities.iter() {
+        if entity.hp <= 0 {
+            continue;
+        }
+        let tile = entity.pos.tile();
+        let (x, y) = (usize::from(tile.x), usize::from(tile.y));
+        if x < w && y < h {
+            world.target_grid[y * w + x].push(entity.id);
+        }
+    }
+}
+
+/// Entities whose tile lies within `radius` tiles of `center`, in deterministic order.
+fn nearby(world: &World, center: Pos, sight: i64) -> Vec<EntityId> {
+    let w = i32::from(world.map.width());
+    let h = i32::from(world.map.height());
+    let tile = center.tile();
+    let radius = i32::try_from((sight.max(0) + 999) / 1000 + 1).unwrap_or(w.max(h));
+    let cx = i32::from(tile.x);
+    let cy = i32::from(tile.y);
+    let x0 = (cx - radius).max(0);
+    let x1 = (cx + radius).min(w - 1);
+    let y0 = (cy - radius).max(0);
+    let y1 = (cy + radius).min(h - 1);
+    let mut ids = Vec::new();
+    if w <= 0 || h <= 0 {
+        return ids;
+    }
+    let wu = w as usize;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let index = y as usize * wu + x as usize;
+            if let Some(cell) = world.target_grid.get(index) {
+                ids.extend_from_slice(cell);
+            }
+        }
+    }
+    ids
 }
 
 /// Idle unit: validate its target, acquire one if needed, otherwise rest or (when
@@ -230,7 +287,10 @@ fn acquire(world: &World, me: EntityId, info: &UnitInfo) -> Option<EntityId> {
         return None;
     }
     let mut best: Option<(u8, i64, EntityId)> = None;
-    for entity in world.entities.iter() {
+    for candidate_id in nearby(world, info.pos, info.sight) {
+        let Some(entity) = world.entities.get(candidate_id) else {
+            continue;
+        };
         if entity.id == me || entity.hp <= 0 || !world.hostile(info.owner, entity.owner) {
             continue;
         }

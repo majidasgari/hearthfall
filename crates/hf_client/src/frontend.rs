@@ -15,8 +15,12 @@ use hf_net::session::NetSession;
 use macroquad::prelude::{Color, KeyCode, draw_text, is_key_pressed};
 
 use crate::app::{App, Demo};
-use crate::net_play::{NET_INPUT_DELAY, data_hash_or_zero, net_game};
+use crate::net_play::{NET_INPUT_DELAY, data_hash_or_zero};
 use crate::screens::{load, lobby, menu, options, setup};
+use crate::settings::Settings;
+
+#[path = "frontend_match.rs"]
+mod frontend_match;
 
 /// Number of chat lines kept in memory (the lobby draws the last 8).
 const MAX_CHAT_LINES: usize = 200;
@@ -50,6 +54,8 @@ pub struct Frontend {
     pub menu: menu::MenuState,
     pub setup: setup::SetupState,
     pub options: options::OptionsState,
+    /// Current settings shared with the app and audio system.
+    pub settings: Settings,
     conn: Option<LobbyConn>,
     server: Option<ServerHandle>,
     discovery: Option<DiscoveryHandle>,
@@ -71,11 +77,16 @@ impl Default for Frontend {
 impl Frontend {
     /// Creates the frontend on the main menu.
     pub fn new() -> Self {
+        let (settings, error) = Settings::load();
+        let mut options = options::OptionsState::new();
+        options.settings = settings.clone();
+        options.error = error;
         Self {
             screen: Screen::Menu,
             menu: menu::MenuState::default(),
             setup: setup::SetupState::default(),
-            options: options::OptionsState::new(),
+            options,
+            settings,
             conn: None,
             server: None,
             discovery: None,
@@ -87,6 +98,11 @@ impl Frontend {
             load: None,
             launch: None,
         }
+    }
+
+    /// Opens the Options screen directly (`--demo options`).
+    pub fn open_options(&mut self) {
+        self.screen = Screen::Options;
     }
 
     /// Takes a pending top-level screen request from the menu.
@@ -132,7 +148,11 @@ impl Frontend {
                 self.load = Some(load::LoadState::new(std::path::Path::new("saves")));
                 self.screen = Screen::Load;
             }
-            menu::MenuAction::Replays => return Some(App::from_replays(None)),
+            menu::MenuAction::Replays => {
+                let mut app = App::from_replays(None);
+                self.apply_settings(&mut app);
+                return Some(app);
+            }
             menu::MenuAction::Campaign => self.launch = Some(Launch::Campaign),
             menu::MenuAction::Editor => self.launch = Some(Launch::Editor),
             menu::MenuAction::Quit => std::process::exit(0),
@@ -142,7 +162,9 @@ impl Frontend {
     }
 
     fn options_frame(&mut self, vp: (f32, f32)) -> Option<App> {
-        if options::draw_and_input(&mut self.options, vp) == options::OptionsAction::Back {
+        let action = options::draw_and_input(&mut self.options, vp);
+        self.settings = self.options.settings.clone();
+        if action == options::OptionsAction::Back {
             self.screen = Screen::Menu;
         }
         None
@@ -164,7 +186,9 @@ impl Frontend {
                 Ok(save) => {
                     self.load = None;
                     self.screen = Screen::Menu;
-                    Some(App::from_save(save, 0))
+                    let mut app = App::from_save(save, 0);
+                    self.apply_settings(&mut app);
+                    Some(app)
                 }
                 Err(error) => {
                     state.error = Some(format!("Cannot load save: {error}"));
@@ -179,6 +203,7 @@ impl Frontend {
             setup::SetupAction::Start => {
                 let mut app = App::new(Demo::Match);
                 app.clock.speed_permille = self.setup.settings.speed_permille.clamp(250, 4000);
+                self.apply_settings(&mut app);
                 Some(app)
             }
             setup::SetupAction::Back => {
@@ -318,7 +343,7 @@ impl Frontend {
                 self.chat_focused = false;
                 self.chat_input.clear();
             }
-        } else if self.options.hotkeys.pressed("chat") {
+        } else if self.options.settings.hotkeys.pressed("chat") {
             self.chat_focused = true;
         }
         let Some(state) = self.lobby.clone() else {
@@ -338,7 +363,7 @@ impl Frontend {
                 chat: &self.chat,
                 input: &mut self.chat_input,
                 focused: self.chat_focused,
-                hotkeys: &self.options.hotkeys,
+                hotkeys: &self.options.settings.hotkeys,
             },
             vp,
         );
@@ -359,30 +384,5 @@ impl Frontend {
             }
         }
         None
-    }
-
-    /// Builds the shared match world and the network session when the server starts.
-    fn begin_match(&mut self, seed: u64) -> Option<App> {
-        let conn = self.conn.take()?;
-        let names = self
-            .lobby
-            .as_ref()
-            .map(|state| {
-                state
-                    .slots
-                    .iter()
-                    .map(|slot| slot.name.clone())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let len = self.chat.len();
-        let recent = self.chat[len.saturating_sub(8)..].to_vec();
-        let game = net_game(seed);
-        let session = NetSession::new(game, conn.slot, NET_INPUT_DELAY, conn.client);
-        self.lobby = None;
-        self.chat.clear();
-        self.chat_input.clear();
-        self.chat_focused = false;
-        Some(App::from_net(session, seed, names, recent))
     }
 }

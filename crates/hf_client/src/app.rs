@@ -7,10 +7,10 @@ use macroquad::prelude::*;
 use crate::app_battle_glue::BattleState;
 use crate::camera::Camera;
 use crate::client_session::{ClientSession, SessionStep};
-use crate::hotkeys::Hotkeys;
 use crate::placement::Placement;
 use crate::render::entities::{EntityView, Positions};
 use crate::selection::Selection;
+use crate::settings::Settings;
 use crate::setup::{
     FIRST_MOVE, PATHING_TARGET, SECOND_MOVE, build_setup, demo_camera, economy_setup, match_setup,
     pathing_setup, tech_setup,
@@ -111,7 +111,9 @@ pub struct App {
     /// Post-game screen data once the match has ended.
     pub postgame: Option<crate::screens::postgame::PostGameData>,
     /// Rebinnable keyboard shortcuts (M19).
-    pub hotkeys: Hotkeys,
+    pub hotkeys: crate::hotkeys::Hotkeys,
+    /// Snapshot of the client settings for HUD scale, palette, edge scroll and FPS.
+    pub settings: Settings,
     /// Global production queue overlay toggle (M19 QoL).
     pub queue_panel: QueuePanel,
     /// Paused by the pause hotkey.
@@ -232,7 +234,8 @@ impl App {
         camera.clamp_to_map(&map, (0.0, 0.0));
         let selected_building = if demo == Demo::Tech { tech_hall } else { None };
         let selected_buildings = selected_building.into_iter().collect();
-        let (hotkeys, _) = Hotkeys::load();
+        let (settings, _) = Settings::load();
+        let hotkeys = settings.hotkeys.clone();
         let mut queue_panel = QueuePanel::new();
         queue_panel.open = demo == Demo::Qol;
         let seed = demo_seed(demo, map_seed);
@@ -281,6 +284,7 @@ impl App {
             timeline: Vec::new(),
             postgame,
             hotkeys,
+            settings,
             queue_panel,
             paused: false,
             idle_cursor: 0,
@@ -298,6 +302,15 @@ impl App {
             ));
         }
         app
+    }
+
+    /// Active player colour palette derived from the settings.
+    pub fn palette(&self) -> crate::render::entities::PlayerColour {
+        if self.settings.colour_blind_palette {
+            crate::render::entities::PlayerColour::ColourBlind
+        } else {
+            crate::render::entities::PlayerColour::Normal
+        }
     }
 
     /// Builds one of the deterministic demo maps.

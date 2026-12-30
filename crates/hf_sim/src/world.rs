@@ -53,6 +53,9 @@ pub struct World {
     /// Per-tile buckets of unit ids, rebuilt by the separation pass every tick.
     #[serde(skip)]
     pub sep_grid: Vec<Vec<EntityId>>,
+    /// Per-tile buckets of all entities, rebuilt by target acquisition every tick.
+    #[serde(skip)]
+    pub target_grid: Vec<Vec<EntityId>>,
     /// Global market prices in thousandths of gold per 100 units (task 14.3).
     pub market: MarketState,
     /// Symmetric pairwise diplomacy matrix between the eight player slots.
@@ -107,6 +110,7 @@ impl World {
             projectiles: Vec::new(),
             last_pos: Vec::new(),
             sep_grid: Vec::new(),
+            target_grid: Vec::new(),
             market: MarketState::default(),
             diplomacy: crate::world_default::default_diplomacy(),
             victory: VictoryState::standard(),

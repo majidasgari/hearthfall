@@ -1,58 +1,146 @@
-//! Options screen with the Hotkeys page (M19 controls, task 19.3).
+//! Options screen with four pages: Video, Audio, Gameplay and Hotkeys (task 22.1).
 //!
-//! The page lists every action from [`crate::hotkeys::ACTIONS`] in a scrollable column
-//! with its current chord. Clicking a row enters capture mode ("Press a key..."); the
-//! next non-modifier key press rebinds it through [`Hotkeys::set`] and saves the table.
-//! Escape cancels capture, and a Reset to defaults button restores the default table.
+//! The screen edits a [`Settings`] value loaded from `~/.config/hearthfall/settings.toml`.
+//! Video has fullscreen, UI scale (75%..150% in 25 permille steps) and FPS toggles;
+//! Audio has master, music and sfx sliders (0..100% mapped to 0..=1000 permille);
+//! Gameplay has colour-blind palette and edge-scroll toggles; Hotkeys keeps the phase 20
+//! rebinding page (scrollable action list, capture, conflict display, reset defaults).
+//! Save writes the settings file and reports errors; Back returns to the menu.
+//!
+//! All geometry and hit testing lives in `options_panel.rs` and is pure; drawing lives
+//! in `options_draw.rs`; only [`draw_and_input`] and [`handle_capture_keys`] read
+//! macroquad input.
 
-use crate::hotkeys::{ACTIONS, Hotkeys, KeyChord};
-use crate::screens::common::{
-    self, ACCENT, BACKGROUND, BORDER, BORDER_HOVER, ButtonKind, ERROR, FIELD_BG, LABEL_FONT, MUTED,
-    PANEL, PANEL_HOVER, PRIMARY_BG, Rect, TEXT,
-};
+use std::path::PathBuf;
+
+use crate::hotkeys::{ACTIONS, KeyChord};
+use crate::screens::common::{BACKGROUND, Rect, fill_rect, point_in_rect};
+use crate::settings::{MAX_UI_SCALE_PERMILLE, MIN_UI_SCALE_PERMILLE, Settings};
 use macroquad::prelude::{
-    KeyCode, MouseButton, get_keys_pressed, is_key_down, is_mouse_button_pressed, measure_text,
-    mouse_position, mouse_wheel,
+    KeyCode, MouseButton, get_keys_pressed, is_key_down, is_mouse_button_down,
+    is_mouse_button_pressed, mouse_position, mouse_wheel,
 };
 
-const MARGIN: f32 = 32.0;
-const ROW_H: f32 = 36.0;
-const ROW_GAP: f32 = 4.0;
-const ROW_PITCH: f32 = ROW_H + ROW_GAP;
-const WHEEL_STEP: f32 = 48.0;
-const TAB_W: f32 = 112.0;
-const TAB_H: f32 = 34.0;
-const TAB_GAP: f32 = 8.0;
-const TABS: [&str; 4] = ["Video", "Audio", "Hotkeys", "Gameplay"];
-const ACTIVE_TAB: usize = 2;
-const HINT: &str = "Click an action, then press a new key. Escape cancels.";
+#[cfg(test)]
+#[path = "options_action_tests.rs"]
+mod action_tests;
+#[path = "options_draw.rs"]
+mod draw;
+#[path = "options_panel.rs"]
+mod panel;
+#[cfg(test)]
+#[path = "options_tests.rs"]
+mod tests;
 
-/// State of the Options screen. Constructed once when the screen is opened.
-pub struct OptionsState {
-    pub hotkeys: Hotkeys,
-    /// Action id waiting for a key press, if any.
-    pub capture: Option<String>,
-    /// Vertical scroll offset of the action list in pixels.
-    pub scroll: f32,
-    /// Last load/save/rebind error, shown above the bottom bar.
-    pub error: Option<String>,
+use panel::max_scroll;
+pub use panel::{OptionsRects, options_actions, options_rects, volume_at};
+
+const WHEEL_STEP: f32 = 48.0;
+
+/// The four Options pages in tab order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionsPage {
+    Video,
+    Audio,
+    Gameplay,
+    Hotkeys,
+}
+
+/// The three volume channels shown on the Audio page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Volume {
+    Master,
+    Music,
+    Sfx,
+}
+
+impl Volume {
+    /// Index `0..=2` into the slider arrays.
+    pub fn index(self) -> usize {
+        match self {
+            Volume::Master => 0,
+            Volume::Music => 1,
+            Volume::Sfx => 2,
+        }
+    }
+
+    /// Inverse of [`Volume::index`]; out-of-range indices map to `Master`.
+    pub fn from_index(index: usize) -> Self {
+        match index {
+            1 => Volume::Music,
+            2 => Volume::Sfx,
+            _ => Volume::Master,
+        }
+    }
+}
+
+/// A single click resolved by [`options_actions`] and applied by [`apply_option`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionAction {
+    None,
+    /// Switch to a page (from a tab click).
+    ShowPage(OptionsPage),
+    ToggleFullscreen,
+    /// Decrease UI scale by 25 permille, not below 750.
+    UiScaleDown,
+    /// Increase UI scale by 25 permille, not above 1500.
+    UiScaleUp,
+    ToggleFps,
+    /// Set a volume channel in 0..=1000 permille (slider click or drag).
+    SetVolume(Volume, u32),
+    ToggleColourBlind,
+    ToggleEdgeScroll,
+    /// Restore default hotkeys and persist the settings file.
+    ResetHotkeys,
+    /// Begin key capture for `ACTIONS[index]`.
+    Capture(usize),
+    /// Persist settings; [`apply_option`] returns [`OptionsAction::Save`].
+    Save,
+    /// Clear capture and leave the screen; returns [`OptionsAction::Back`].
+    Back,
 }
 
 /// What the Options screen asks the frontend to do after a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OptionsAction {
     None,
+    Save,
     Back,
+}
+
+/// State of the Options screen. Constructed once when the screen is opened.
+pub struct OptionsState {
+    /// Working copy of the settings; `settings.hotkeys` backs the Hotkeys page.
+    pub settings: Settings,
+    /// Page currently shown.
+    pub page: OptionsPage,
+    /// Action id waiting for a key press, if any.
+    pub capture: Option<String>,
+    /// Vertical scroll offset of the hotkey action list in pixels.
+    pub scroll: f32,
+    /// Last load/save/rebind error, shown above the bottom bar.
+    pub error: Option<String>,
+    /// Last successful save message, shown above the bottom bar.
+    pub status: Option<String>,
+    /// Audio slider currently being dragged, if any.
+    pub dragging: Option<Volume>,
+    /// Override for the settings file written on Save (tests); `None` uses
+    /// [`Settings::save`] (`~/.config/hearthfall/settings.toml`).
+    pub save_path: Option<PathBuf>,
 }
 
 impl Default for OptionsState {
     fn default() -> Self {
-        let (hotkeys, error) = Hotkeys::load();
+        let (settings, error) = Settings::load();
         OptionsState {
-            hotkeys,
+            settings,
+            page: OptionsPage::Video,
             capture: None,
             scroll: 0.0,
             error,
+            status: None,
+            dragging: None,
+            save_path: None,
         }
     }
 }
@@ -61,85 +149,110 @@ impl OptionsState {
     pub fn new() -> Self {
         Self::default()
     }
-}
 
-#[derive(Clone, Copy, Debug)]
-struct Layout {
-    list: Rect,
-    reset: Rect,
-    back: Rect,
-    tabs: [Rect; 4],
-    hint_x: f32,
-    hint_max_w: f32,
-    error_y: f32,
-}
-
-fn layout(vp: (f32, f32)) -> Layout {
-    let (width, height) = vp;
-    let mut tabs = [(0.0, 0.0, 0.0, 0.0); 4];
-    for (index, rect) in tabs.iter_mut().enumerate() {
-        *rect = (
-            MARGIN + index as f32 * (TAB_W + TAB_GAP),
-            62.0,
-            TAB_W,
-            TAB_H,
-        );
-    }
-    let list_w = (width - 2.0 * MARGIN).max(0.0);
-    let list_h = (height - 112.0 - 88.0).max(0.0);
-    let hint_x = MARGIN + 4.0 * (TAB_W + TAB_GAP) + 16.0;
-    Layout {
-        list: (MARGIN, 112.0, list_w, list_h),
-        reset: (MARGIN, height - 54.0, 220.0, 38.0),
-        back: (width - MARGIN - 160.0, height - 54.0, 160.0, 38.0),
-        tabs,
-        hint_x,
-        hint_max_w: (width - MARGIN - hint_x).max(0.0),
-        error_y: height - 64.0,
+    /// Writes `settings` to `save_path` (or the default config file) and records the
+    /// outcome in `status`/`error`.
+    pub fn persist(&mut self) {
+        let result = match &self.save_path {
+            Some(path) => self.settings.save_to(path),
+            None => self.settings.save(),
+        };
+        match result {
+            Ok(()) => {
+                self.error = None;
+                self.status = Some("Settings saved".to_owned());
+            }
+            Err(error) => {
+                self.error = Some(error);
+                self.status = None;
+            }
+        }
     }
 }
 
-fn max_scroll(list: Rect, rows: usize) -> f32 {
-    let content = rows as f32 * ROW_PITCH - ROW_GAP;
-    (content - list.3).max(0.0)
-}
-
-fn row_rect(list: Rect, index: usize, scroll: f32) -> Rect {
-    (
-        list.0,
-        list.1 + index as f32 * ROW_PITCH - scroll,
-        list.2,
-        ROW_H,
-    )
-}
-
-fn row_at(list: Rect, scroll: f32, point: (f32, f32)) -> Option<usize> {
-    if !common::point_in_rect(list, point) {
-        return None;
+/// Applies one clicked action to `state` and returns the frontend-facing result.
+/// Pure apart from `persist` (Save, ResetHotkeys, and successful hotkey rebinds).
+pub fn apply_option(state: &mut OptionsState, action: OptionAction) -> OptionsAction {
+    match action {
+        OptionAction::None => OptionsAction::None,
+        OptionAction::ShowPage(page) => {
+            state.page = page;
+            state.capture = None;
+            state.dragging = None;
+            OptionsAction::None
+        }
+        OptionAction::ToggleFullscreen => {
+            state.settings.fullscreen = !state.settings.fullscreen;
+            OptionsAction::None
+        }
+        OptionAction::UiScaleDown => {
+            state.settings.ui_scale_permille = state
+                .settings
+                .ui_scale_permille
+                .saturating_sub(25)
+                .max(MIN_UI_SCALE_PERMILLE);
+            OptionsAction::None
+        }
+        OptionAction::UiScaleUp => {
+            state.settings.ui_scale_permille = state
+                .settings
+                .ui_scale_permille
+                .saturating_add(25)
+                .min(MAX_UI_SCALE_PERMILLE);
+            OptionsAction::None
+        }
+        OptionAction::ToggleFps => {
+            state.settings.show_fps = !state.settings.show_fps;
+            OptionsAction::None
+        }
+        OptionAction::SetVolume(volume, permille) => {
+            let value = permille.min(1000);
+            match volume {
+                Volume::Master => state.settings.master_volume_permille = value,
+                Volume::Music => state.settings.music_volume_permille = value,
+                Volume::Sfx => state.settings.sfx_volume_permille = value,
+            }
+            OptionsAction::None
+        }
+        OptionAction::ToggleColourBlind => {
+            state.settings.colour_blind_palette = !state.settings.colour_blind_palette;
+            OptionsAction::None
+        }
+        OptionAction::ToggleEdgeScroll => {
+            state.settings.edge_scroll = !state.settings.edge_scroll;
+            OptionsAction::None
+        }
+        OptionAction::ResetHotkeys => {
+            state.settings.hotkeys.reset_defaults();
+            state.capture = None;
+            state.error = None;
+            state.persist();
+            OptionsAction::None
+        }
+        OptionAction::Capture(index) => {
+            if state.capture.is_none()
+                && let Some((id, _)) = ACTIONS.get(index)
+            {
+                state.capture = Some((*id).to_owned());
+                state.error = None;
+            }
+            OptionsAction::None
+        }
+        OptionAction::Save => {
+            state.persist();
+            OptionsAction::Save
+        }
+        OptionAction::Back => {
+            state.capture = None;
+            state.dragging = None;
+            OptionsAction::Back
+        }
     }
-    let offset = point.1 - list.1 + scroll;
-    if offset < 0.0 {
-        return None;
-    }
-    let index = (offset / ROW_PITCH).floor() as usize;
-    if index >= ACTIONS.len() || offset - index as f32 * ROW_PITCH > ROW_H {
-        return None;
-    }
-    Some(index)
-}
-
-fn chord_conflict(hotkeys: &Hotkeys, action: &str) -> bool {
-    let Some(chord) = hotkeys.chord_for(action) else {
-        return false;
-    };
-    hotkeys
-        .bindings
-        .iter()
-        .any(|(id, other)| id != action && *other == chord)
 }
 
 /// Handles a pending key capture. Escape cancels without binding; modifier-only presses
-/// are ignored; the first bindable key rebinds the action and saves the table.
+/// are ignored; the first bindable key rebinds the action through [`Hotkeys::set`] and
+/// persists the settings file. Conflicts leave the binding unchanged and show the error.
 fn handle_capture_keys(state: &mut OptionsState) {
     let Some(action) = state.capture.clone() else {
         return;
@@ -162,191 +275,57 @@ fn handle_capture_keys(state: &mut OptionsState) {
         return;
     };
     state.capture = None;
-    match state.hotkeys.set(&action, chord) {
-        Ok(()) => state.error = state.hotkeys.save().err(),
-        Err(message) => state.error = Some(message),
-    }
-}
-
-fn row_text_baseline(rect: Rect) -> f32 {
-    rect.1 + ROW_H * 0.5 + f32::from(LABEL_FONT) * 0.35
-}
-
-fn draw_rows(state: &OptionsState, lay: &Layout, mouse: (f32, f32)) {
-    common::fill_rect(lay.list, FIELD_BG);
-    common::stroke_rect(lay.list, 1.0, BORDER);
-    if lay.list.3 <= 0.0 || lay.list.2 <= 0.0 {
-        return;
-    }
-    let hovered = row_at(lay.list, state.scroll, mouse);
-    let list_top = lay.list.1;
-    let list_bottom = lay.list.1 + lay.list.3;
-    for (index, (id, label)) in ACTIONS.iter().enumerate() {
-        let rect = row_rect(lay.list, index, state.scroll);
-        let top = rect.1.max(list_top);
-        let bottom = (rect.1 + rect.3).min(list_bottom);
-        if bottom - top < ROW_H * 0.6 {
-            continue;
+    match state.settings.hotkeys.set(&action, chord) {
+        Ok(()) => state.persist(),
+        Err(message) => {
+            state.error = Some(message);
+            state.status = None;
         }
-        let capturing = state.capture.as_deref() == Some(*id);
-        let hover = hovered == Some(index);
-        let background = if capturing {
-            PRIMARY_BG
-        } else if hover {
-            PANEL_HOVER
-        } else {
-            PANEL
-        };
-        let border = if capturing {
-            ACCENT
-        } else if hover {
-            BORDER_HOVER
-        } else {
-            BORDER
-        };
-        common::fill_rect((rect.0, top, rect.2, bottom - top), background);
-        if bottom - top >= ROW_H - 0.5 {
-            common::stroke_rect(rect, 1.5, border);
-        }
-        let baseline = row_text_baseline(rect);
-        common::draw_label(
-            label,
-            rect.0 + 12.0,
-            baseline,
-            if capturing { ACCENT } else { TEXT },
-        );
-        let (chord_text, chord_color) = if capturing {
-            ("Press a key...".to_owned(), ACCENT)
-        } else {
-            let text = state
-                .hotkeys
-                .label(id)
-                .unwrap_or_else(|| "Unbound".to_owned());
-            let color = if chord_conflict(&state.hotkeys, id) {
-                ERROR
-            } else {
-                TEXT
-            };
-            (text, color)
-        };
-        let shown = common::clip_ellipsis(&chord_text, rect.2 * 0.5, LABEL_FONT);
-        let shown_w = measure_text(&shown, None, LABEL_FONT, 1.0).width;
-        let right = rect.0 + rect.2 - 12.0;
-        common::draw_label(&shown, right - shown_w, baseline, chord_color);
     }
 }
 
-/// Draws the Options screen and processes its input for one frame.
+/// Draws the Options screen and processes its input for one frame. Left clicks go
+/// through the pure [`options_actions`] resolver; dragging on an Audio slider keeps
+/// updating that volume until the mouse button is released.
 pub fn draw_and_input(state: &mut OptionsState, vp: (f32, f32)) -> OptionsAction {
-    let lay = layout(vp);
     let mouse = mouse_position();
     if state.capture.is_some() {
         handle_capture_keys(state);
     }
-    let limit = max_scroll(lay.list, ACTIONS.len());
+    let mut rects = options_rects(vp, &state.settings, state.page, state.scroll);
+    let limit = max_scroll(rects.list, ACTIONS.len(), rects.scale);
     let wheel = mouse_wheel().1;
-    if wheel != 0.0 && common::point_in_rect(lay.list, mouse) {
-        state.scroll = (state.scroll - wheel * WHEEL_STEP).clamp(0.0, limit);
-    } else {
+    if state.page == OptionsPage::Hotkeys && wheel != 0.0 && point_in_rect(rects.list, mouse) {
+        state.scroll = (state.scroll - wheel * WHEEL_STEP * rects.scale).clamp(0.0, limit);
+        rects = options_rects(vp, &state.settings, state.page, state.scroll);
+    } else if state.page == OptionsPage::Hotkeys {
         state.scroll = state.scroll.clamp(0.0, limit);
     }
 
-    common::fill_rect((0.0, 0.0, vp.0, vp.1), BACKGROUND);
-    common::draw_heading("Options", MARGIN, 42.0);
-    for (index, name) in TABS.iter().enumerate() {
-        let kind = if index == ACTIVE_TAB {
-            ButtonKind::Primary
-        } else {
-            ButtonKind::Normal
+    fill_rect((0.0, 0.0, vp.0, vp.1), BACKGROUND);
+    draw::draw_screen(state, &rects, mouse);
+
+    let left_down = is_mouse_button_down(MouseButton::Left);
+    let left_pressed = is_mouse_button_pressed(MouseButton::Left);
+    if !left_down {
+        state.dragging = None;
+    }
+    if left_pressed {
+        let Some(action) = options_actions(&rects, mouse) else {
+            return OptionsAction::None;
         };
-        common::draw_button(lay.tabs[index], name, mouse, kind);
-    }
-    if lay.hint_max_w > 60.0 {
-        let hint = common::clip_ellipsis(HINT, lay.hint_max_w, LABEL_FONT);
-        common::draw_label(&hint, lay.hint_x, 84.0, MUTED);
-    }
-    draw_rows(state, &lay, mouse);
-
-    if let Some(error) = &state.error {
-        let shown = common::clip_ellipsis(error, lay.list.2, LABEL_FONT);
-        common::draw_label(&shown, MARGIN, lay.error_y, ERROR);
-    }
-    common::draw_button(lay.reset, "Reset to defaults", mouse, ButtonKind::Normal);
-    common::draw_button(lay.back, "Back", mouse, ButtonKind::Primary);
-
-    if !is_mouse_button_pressed(MouseButton::Left) {
-        return OptionsAction::None;
-    }
-    if common::point_in_rect(lay.back, mouse) {
-        state.capture = None;
-        return OptionsAction::Back;
-    }
-    if common::point_in_rect(lay.reset, mouse) {
-        state.hotkeys.reset_defaults();
-        state.capture = None;
-        state.error = state.hotkeys.save().err();
-        return OptionsAction::None;
-    }
-    if state.capture.is_none()
-        && let Some(index) = row_at(lay.list, state.scroll, mouse)
-    {
-        state.capture = Some(ACTIONS[index].0.to_owned());
-        state.error = None;
-    }
-    OptionsAction::None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const LIST: Rect = (32.0, 112.0, 1216.0, 528.0);
-
-    #[test]
-    fn scroll_is_clamped_to_content() {
-        let limit = max_scroll(LIST, ACTIONS.len());
-        assert!(limit > 0.0);
-        assert_eq!(limit, ACTIONS.len() as f32 * ROW_PITCH - ROW_GAP - LIST.3);
-        assert_eq!(max_scroll(LIST, 1), 0.0);
-        assert_eq!(
-            max_scroll((0.0, 0.0, 100.0, 0.0), ACTIONS.len()),
-            ACTIONS.len() as f32 * ROW_PITCH - ROW_GAP
-        );
-    }
-
-    #[test]
-    fn row_hit_testing_accounts_for_scroll_and_gaps() {
-        let first = row_rect(LIST, 0, 0.0);
-        assert_eq!(row_at(LIST, 0.0, (first.0 + 10.0, first.1 + 5.0)), Some(0));
-        assert_eq!(
-            row_at(LIST, 0.0, (first.0 + 10.0, first.1 + ROW_H + 1.0)),
-            None
-        );
-        let second = row_rect(LIST, 1, 0.0);
-        assert_eq!(
-            row_at(LIST, 0.0, (second.0 + 10.0, second.1 + 5.0)),
-            Some(1)
-        );
-        // Scrolled down: the top of row 0 leaves the list. A point at the top edge of
-        // the list still hits row 0, while scrolled-out rows cannot be hit.
-        assert_eq!(row_at(LIST, 20.0, (first.0 + 10.0, LIST.1 + 5.0)), Some(0));
-        assert_eq!(row_at(LIST, 0.0, (first.0 + 10.0, LIST.1 - 1.0)), None);
-        assert_eq!(
-            row_at(LIST, 0.0, (first.0 + 10.0, row_rect(LIST, 0, 20.0).1 - 1.0)),
-            None
-        );
-    }
-
-    #[test]
-    fn layout_stays_inside_viewport() {
-        for vp in [(1280.0, 720.0), (800.0, 600.0), (1920.0, 1080.0)] {
-            let lay = layout(vp);
-            for rect in [lay.list, lay.reset, lay.back, lay.tabs[0], lay.tabs[3]] {
-                assert!(rect.0 >= 0.0 && rect.1 >= 0.0);
-                assert!(rect.0 + rect.2 <= vp.0 + 0.001, "{rect:?} in {vp:?}");
-                assert!(rect.1 + rect.3 <= vp.1 + 0.001, "{rect:?} in {vp:?}");
-            }
-            assert!(lay.list.2 > 0.0 && lay.list.3 > 0.0);
+        if let OptionAction::SetVolume(volume, _) = action {
+            state.dragging = Some(volume);
         }
+        apply_option(state, action)
+    } else if left_down {
+        if let Some(volume) = state.dragging {
+            let track: Rect = rects.sliders[volume.index()].1;
+            let value = panel::volume_at(track, mouse.0);
+            apply_option(state, OptionAction::SetVolume(volume, value));
+        }
+        OptionsAction::None
+    } else {
+        OptionsAction::None
     }
 }

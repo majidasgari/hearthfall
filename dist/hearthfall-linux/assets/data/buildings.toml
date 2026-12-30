@@ -1,0 +1,422 @@
+# Hearthfall building definitions (SPEC 5.3).
+
+[[building]]
+id = "hall"
+name = "Hall"
+era = 1
+cost = { timber = 300, stone = 120 }
+build_s = 140
+hp = 2400
+w = 4
+h = 4
+trains = ["settler"]
+dropoff = ["food", "timber", "gold", "stone"]
+pop = 5
+garrison = 15
+attack = 0
+range = 0
+reload_ms = 0
+sight = 8
+needs = []
+special = ["era_advance", "town_bell"]
+
+[[building]]
+id = "cottage"
+name = "Cottage"
+era = 1
+cost = { timber = 30 }
+build_s = 25
+hp = 550
+w = 2
+h = 2
+pop = 5
+attack = 0
+range = 0
+reload_ms = 0
+sight = 4
+needs = []
+special = []
+
+[[building]]
+id = "granary"
+name = "Granary"
+era = 1
+cost = { timber = 100 }
+build_s = 35
+hp = 600
+w = 2
+h = 2
+dropoff = ["food"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 5
+needs = []
+special = []
+
+[[building]]
+id = "sawpit"
+name = "Sawpit"
+era = 1
+cost = { timber = 100 }
+build_s = 35
+hp = 600
+w = 2
+h = 2
+dropoff = ["timber"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 5
+needs = []
+special = []
+
+[[building]]
+id = "quarry_post"
+name = "Quarry Post"
+era = 1
+cost = { timber = 100 }
+build_s = 35
+hp = 600
+w = 2
+h = 2
+dropoff = ["gold", "stone"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 5
+needs = []
+special = []
+
+[[building]]
+id = "field"
+name = "Field"
+era = 1
+cost = { timber = 70 }
+build_s = 15
+hp = 480
+w = 3
+h = 3
+attack = 0
+range = 0
+reload_ms = 0
+sight = 3
+needs = []
+special = ["walkable_food"]
+
+[[building]]
+id = "harbor"
+name = "Harbor"
+era = 1
+cost = { timber = 140 }
+build_s = 35
+hp = 1800
+w = 3
+h = 3
+trains = ["fishing_skiff", "ferry", "trade_barge", "war_galley", "fireship", "powder_raft", "gun_carrack"]
+dropoff = ["food"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 8
+needs = []
+special = ["shore_only"]
+
+[[building]]
+id = "barracks"
+name = "Barracks"
+era = 1
+cost = { timber = 160 }
+build_s = 50
+hp = 1200
+w = 3
+h = 3
+trains = ["levy", "spear_levy"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 6
+needs = []
+special = []
+
+[[building]]
+id = "outpost"
+name = "Outpost"
+era = 1
+cost = { timber = 25, stone = 5 }
+build_s = 15
+hp = 500
+w = 1
+h = 1
+attack = 0
+range = 0
+reload_ms = 0
+sight = 8
+needs = []
+special = []
+
+[[building]]
+id = "palisade"
+name = "Palisade"
+era = 1
+cost = { timber = 3 }
+build_s = 6
+hp = 250
+w = 1
+h = 1
+attack = 0
+range = 0
+reload_ms = 0
+sight = 2
+needs = []
+special = ["wall"]
+
+[[building]]
+id = "timber_gate"
+name = "Timber Gate"
+era = 1
+cost = { timber = 30 }
+build_s = 30
+hp = 400
+w = 1
+h = 4
+attack = 0
+range = 0
+reload_ms = 0
+sight = 2
+needs = []
+special = ["gate"]
+
+[[building]]
+id = "archery_yard"
+name = "Archery Yard"
+era = 2
+cost = { timber = 180 }
+build_s = 50
+hp = 1500
+w = 3
+h = 3
+trains = ["bowman", "javelineer", "horsebow", "gunner"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 6
+needs = ["barracks"]
+special = []
+
+[[building]]
+id = "stables"
+name = "Stables"
+era = 2
+cost = { timber = 190 }
+build_s = 50
+hp = 1500
+w = 3
+h = 3
+trains = ["outrider", "knight", "dune_rider", "war_beast"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 6
+needs = ["barracks"]
+special = []
+
+[[building]]
+id = "forge"
+name = "Forge"
+era = 2
+cost = { timber = 160 }
+build_s = 40
+hp = 2100
+w = 3
+h = 3
+attack = 0
+range = 0
+reload_ms = 0
+sight = 5
+needs = []
+special = []
+
+[[building]]
+id = "market"
+name = "Market"
+era = 2
+cost = { timber = 180 }
+build_s = 60
+hp = 1800
+w = 4
+h = 4
+trains = ["trade_wagon"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 6
+needs = []
+special = ["market"]
+
+[[building]]
+id = "watchtower"
+name = "Watchtower"
+era = 2
+cost = { timber = 50, stone = 125 }
+build_s = 80
+hp = 1000
+w = 1
+h = 1
+garrison = 5
+attack = 5
+range = 8
+reload_ms = 2000
+sight = 9
+needs = []
+special = []
+
+[[building]]
+id = "stone_wall"
+name = "Stone Wall"
+era = 2
+cost = { stone = 5 }
+build_s = 10
+hp = 900
+w = 1
+h = 1
+attack = 0
+range = 0
+reload_ms = 0
+sight = 2
+needs = []
+special = ["wall"]
+
+[[building]]
+id = "stone_gate"
+name = "Stone Gate"
+era = 2
+cost = { stone = 30 }
+build_s = 70
+hp = 2700
+w = 1
+h = 4
+attack = 0
+range = 0
+reload_ms = 0
+sight = 2
+needs = []
+special = ["gate"]
+
+[[building]]
+id = "fish_trap"
+name = "Fish Trap"
+era = 2
+cost = { timber = 100 }
+build_s = 40
+hp = 50
+w = 1
+h = 1
+attack = 0
+range = 0
+reload_ms = 0
+sight = 2
+needs = []
+special = ["water", "food_source"]
+
+[[building]]
+id = "engine_works"
+name = "Engine Works"
+era = 3
+cost = { timber = 220 }
+build_s = 40
+hp = 1500
+w = 3
+h = 3
+trains = ["ram", "boulder_engine", "bolt_thrower", "bombard"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 5
+needs = ["forge"]
+special = []
+
+[[building]]
+id = "abbey"
+name = "Abbey"
+era = 3
+cost = { timber = 190 }
+build_s = 40
+hp = 2100
+w = 3
+h = 3
+trains = ["chaplain"]
+attack = 0
+range = 0
+reload_ms = 0
+sight = 6
+needs = []
+special = ["relic_dropoff"]
+
+[[building]]
+id = "academy"
+name = "Academy"
+era = 3
+cost = { timber = 230 }
+build_s = 60
+hp = 2100
+w = 4
+h = 4
+attack = 0
+range = 0
+reload_ms = 0
+sight = 7
+needs = []
+special = []
+
+[[building]]
+id = "keep"
+name = "Keep"
+era = 3
+cost = { timber = 100, stone = 600 }
+build_s = 200
+hp = 4800
+w = 4
+h = 4
+trains = ["great_sling", "mere_longbow", "steppe_lasso", "shieldbreaker", "reef_corsair", "oathsworn", "sun_lancer", "briar_stalker", "ember_cannoneer"]
+pop = 20
+garrison = 20
+attack = 11
+range = 8
+reload_ms = 2000
+sight = 9
+needs = []
+special = ["unique_unit"]
+
+[[building]]
+id = "bombard_tower"
+name = "Bombard Tower"
+era = 4
+requires_tech = "tower_bombards"
+cost = { gold = 100, stone = 125 }
+build_s = 80
+hp = 2200
+w = 1
+h = 1
+attack = 100
+range = 8
+reload_ms = 3400
+sight = 9
+needs = []
+special = ["needs_tech"]
+
+[[building]]
+id = "great_monument"
+name = "Great Monument"
+era = 4
+cost = { timber = 1200, gold = 900, stone = 900 }
+build_s = 900
+hp = 4800
+w = 5
+h = 5
+attack = 0
+range = 0
+reload_ms = 0
+sight = 10
+needs = []
+special = ["victory"]

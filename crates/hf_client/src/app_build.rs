@@ -112,13 +112,14 @@ impl App {
         let Some(session) = self.session.as_ref() else {
             return false;
         };
-        command_panel::pointer_over(
+        command_panel::pointer_over_scaled(
             session.world(),
             session.local_player(),
             &self.selection,
             self.selected_building,
             mouse,
             vp,
+            &self.settings,
         )
     }
 

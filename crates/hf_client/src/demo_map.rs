@@ -26,6 +26,7 @@ pub enum Demo {
     Replay,
     Editor,
     Campaign,
+    Options,
 }
 
 impl Demo {
@@ -51,6 +52,7 @@ impl Demo {
             "replay" => Self::Replay,
             "editor" => Self::Editor,
             "campaign" => Self::Campaign,
+            "options" => Self::Options,
             _ => Self::Terrain,
         }
     }
@@ -74,6 +76,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Maps | Demo::Postgame => Map::new(40, 40, Terrain::Grass),
         Demo::Qol => crate::app_qol::qol_map(),
         Demo::Replay | Demo::Editor | Demo::Campaign => Map::new(64, 64, Terrain::Grass),
+        Demo::Options => Map::new(40, 40, Terrain::Grass),
     }
 }
 
