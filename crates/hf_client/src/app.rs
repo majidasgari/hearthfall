@@ -84,6 +84,10 @@ pub struct App {
     pub faction: crate::app_faction::FactionState,
     /// Summary line of the `--demo maps` run.
     pub map_summary: Option<String>,
+    /// Score samples recorded every 10 seconds while a match runs.
+    pub timeline: Vec<(u32, [u32; 8])>,
+    /// Post-game screen data once the match has ended.
+    pub postgame: Option<crate::screens::postgame::PostGameData>,
 }
 
 impl App {
@@ -117,6 +121,7 @@ impl App {
         let mut battle_army = Vec::new();
         let mut support = crate::app_support::SupportState::default();
         let mut faction = crate::app_faction::FactionState::default();
+        let postgame = (demo == Demo::Postgame).then(crate::app_postgame::demo_data);
         let (session, settler_ids, settler_spawns) = match demo {
             Demo::Match => match_setup(),
             Demo::Pathing => pathing_setup(),
@@ -209,6 +214,8 @@ impl App {
             support,
             faction,
             map_summary,
+            timeline: Vec::new(),
+            postgame,
         }
     }
 
@@ -379,6 +386,7 @@ impl App {
             .update(session.world(), session.local_player());
         self.retain_selected_building();
         self.record_events(&events[start_events..]);
+        self.record_postgame_tick();
     }
 }
 

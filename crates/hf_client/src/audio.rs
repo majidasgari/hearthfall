@@ -101,6 +101,9 @@ pub fn sound_for_event(ev: &SimEvent) -> Option<&'static str> {
         SimEvent::Trained { .. } => Some("train_done"),
         SimEvent::ResearchDone { .. } => Some("research_done"),
         SimEvent::Converted { .. } | SimEvent::Tribute { .. } => None,
+        SimEvent::Deposited { .. } => Some("drop_off"),
+        SimEvent::Victory { .. } => Some("fanfare"),
+        SimEvent::Eliminated { .. } => None,
     }
 }
 
@@ -202,7 +205,14 @@ mod tests {
         let projectile_hit = |kind: u8| SimEvent::ProjectileHit { to: pos, kind };
         let cases = [
             (SimEvent::Attacked { target, by }, "attack_sword"),
-            (SimEvent::Dealt { target, amount: 5 }, "hit_melee"),
+            (
+                SimEvent::Dealt {
+                    target,
+                    amount: 5,
+                    by: PlayerId(0),
+                },
+                "hit_melee",
+            ),
             (projectile_fired(0), "attack_arrow"),
             (projectile_fired(3), "attack_arrow"),
             (projectile_fired(1), "attack_siege"),

@@ -15,7 +15,7 @@ fn new_world_carries_default_data_and_eight_players() {
     let world = World::new(5);
     assert_eq!(world.tick, 0);
     assert_eq!(world.players.len(), PLAYER_MAX);
-    assert_eq!(world.data.unit_count(), 54);
+    assert_eq!(world.data.unit_count(), 55);
     assert_eq!(world.data.building_count(), 25);
     assert_eq!(world.data.node_count(), 12);
     assert_eq!(world.event_tick(), 0);

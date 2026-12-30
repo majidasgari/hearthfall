@@ -87,6 +87,7 @@ impl App {
                 &self.faction.p1_faction,
             )),
             Demo::Maps => self.map_summary.clone(),
+            Demo::Postgame => self.postgame_summary(),
             _ => None,
         }
     }

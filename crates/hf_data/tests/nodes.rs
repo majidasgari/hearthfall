@@ -98,7 +98,7 @@ fn twelve_nodes_load_with_tabled_values() {
         expected.into_iter().enumerate()
     {
         let node = node(&data, key);
-        assert_eq!(usize::from(node.def_id.0), 79 + index);
+        assert_eq!(usize::from(node.def_id.0), 80 + index);
         assert_eq!(node.key, key);
         assert_eq!(node.name, name);
         assert_eq!(node.yields, yields);

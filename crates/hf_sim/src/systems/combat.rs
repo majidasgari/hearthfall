@@ -256,6 +256,7 @@ fn process_unit(
     events.push(SimEvent::Dealt {
         target: target_id,
         amount: damage,
+        by: owner,
     });
     if slow {
         faction::apply_slow(world, target_id);
@@ -312,6 +313,7 @@ fn apply_splash(
         events.push(SimEvent::Dealt {
             target: victim,
             amount: splash_damage,
+            by: owner,
         });
     }
 }

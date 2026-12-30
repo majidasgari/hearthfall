@@ -73,10 +73,10 @@ fn default_data_has_sixty_ordered_techs() {
     let data = load();
     assert_eq!(data.tech_count(), 60);
     assert_eq!(data.techs().count(), 60);
-    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 91);
-    assert_eq!(data.tech_key("era_4").unwrap().0, 134);
-    assert_eq!(data.tech_key("yew_staves").unwrap().0, 135);
-    assert_eq!(data.tech_key("long_barrels").unwrap().0, 150);
+    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 92);
+    assert_eq!(data.tech_key("era_4").unwrap().0, 135);
+    assert_eq!(data.tech_key("yew_staves").unwrap().0, 136);
+    assert_eq!(data.tech_key("long_barrels").unwrap().0, 151);
 }
 
 #[test]

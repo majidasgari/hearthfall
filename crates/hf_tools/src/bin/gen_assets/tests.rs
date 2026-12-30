@@ -39,7 +39,7 @@ fn loaded_frames() -> BTreeMap<(u8, String), Frame> {
 fn two_runs_are_identical_and_png_is_upright() {
     let (a, b) = (Temp::new(), Temp::new());
     let (ra, rb) = (generate(&a.0).unwrap(), generate(&b.0).unwrap());
-    assert_eq!((ra.frames, ra.sounds), (6555, 24));
+    assert_eq!((ra.frames, ra.sounds), (6675, 24));
     assert_eq!(
         (ra.atlas_w, ra.atlas_h, ra.bytes),
         (rb.atlas_w, rb.atlas_h, rb.bytes)
@@ -110,10 +110,10 @@ struct AtlasEntry {
 #[test]
 fn frame_keys_sizes_and_packing_match_contract() {
     let frames = loaded_frames();
-    assert_eq!(frames.len(), 6555);
+    assert_eq!(frames.len(), 6675);
     let atlas = pack(&frames).unwrap();
     assert!((1..=4096).contains(&atlas.w) && (1..=4096).contains(&atlas.h));
-    assert_eq!(atlas.frames.len(), 6555);
+    assert_eq!(atlas.frames.len(), 6675);
     for key in [
         "unit/settler/idle/0/0",
         "unit/horsebow/attack/7/2",
@@ -128,7 +128,7 @@ fn frame_keys_sizes_and_packing_match_contract() {
     }
     let parsed: AtlasFile = toml::from_str(&atlas.toml).unwrap();
     assert_eq!(parsed.image, "atlas.png");
-    assert_eq!(parsed.frame.len(), 6555);
+    assert_eq!(parsed.frame.len(), 6675);
     for (p, e) in atlas.frames.iter().zip(&parsed.frame) {
         assert_eq!(
             (

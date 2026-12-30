@@ -8,7 +8,7 @@ fn match_demo_spawns_the_scripted_army_on_the_terrain_map() {
     let app = App::new(Demo::Match);
     let session = app.session.as_ref().expect("match demo owns a session");
     assert_eq!(session.world().entities.len(), 15);
-    assert_eq!(session.world().data.unit_count(), 54);
+    assert_eq!(session.world().data.unit_count(), 55);
     assert_eq!(session.local_player(), hf_core::PlayerId(0));
     assert_eq!((app.map.width(), app.map.height()), (64, 64));
     assert!(app.selection.is_empty());

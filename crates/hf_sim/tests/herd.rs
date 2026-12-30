@@ -222,6 +222,26 @@ fn lethal_tusker_bite_emits_died_and_removes_the_unit() {
 }
 
 #[test]
+fn lethal_tusker_bite_counts_a_unit_loss_in_stats() {
+    let mut world = World::new(50);
+    spawn_animal(&mut world, "tusker", Tile { x: 10, y: 10 });
+    let settler = spawn_settler(&mut world, PlayerId(0), Tile { x: 11, y: 10 });
+    world
+        .entities
+        .get_mut(settler)
+        .expect("settler is alive")
+        .hp = 4;
+    let mut events = Vec::new();
+
+    for _ in 0..40 {
+        world.step(&[], &mut events);
+    }
+    assert!(!world.entities.contains(settler));
+    assert!(events.contains(&SimEvent::Died { id: settler }));
+    assert_eq!(world.stats[0].losses, 1);
+}
+
+#[test]
 fn elk_carcass_decays_250_thousandths_per_second_and_is_removed_silently() {
     let mut world = World::new(51);
     let elk = spawn_animal(&mut world, "elk", Tile { x: 20, y: 20 });

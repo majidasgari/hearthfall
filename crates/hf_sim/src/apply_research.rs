@@ -43,6 +43,9 @@ pub(crate) fn research_command(
         return false;
     }
     let ticks = tech.research_ticks;
+    if tech.kind == hf_data::TechKind::Era && tech.era >= world.settings.end_era {
+        return false;
+    }
     if !world.tech_available(issuer, def) {
         return false;
     }

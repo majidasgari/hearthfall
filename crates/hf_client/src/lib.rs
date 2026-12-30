@@ -13,6 +13,7 @@ mod app_maps;
 mod app_naval;
 mod app_net;
 mod app_orders;
+mod app_postgame;
 mod app_select;
 mod app_siege;
 mod app_summary;

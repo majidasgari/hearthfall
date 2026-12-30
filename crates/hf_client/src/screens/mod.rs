@@ -4,3 +4,5 @@ pub mod common;
 pub mod lobby;
 pub mod menu;
 pub mod setup;
+
+pub mod postgame;

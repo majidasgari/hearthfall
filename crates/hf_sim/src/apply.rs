@@ -20,6 +20,9 @@ pub fn apply_command(
     cmd: &Command,
     events: &mut Vec<SimEvent>,
 ) -> bool {
+    if !world.is_running() {
+        return false;
+    }
     match cmd {
         Command::Delete { entity } => delete_entity(world, issuer, *entity, events),
         Command::Move { units, to, .. } => order_units(world, issuer, units, Some(*to)),
@@ -68,10 +71,11 @@ pub fn apply_command(
         Command::SetDiplomacy { to, relation } => {
             crate::apply_support::set_diplomacy(world, issuer, *to, *relation)
         }
+        Command::Resign => crate::apply_rules::resign(world, issuer, events),
+        Command::Cheat { .. } => crate::apply_rules::cheat(world, issuer, cmd, events),
         _ => false,
     }
 }
-
 /// `Deploy`: toggles deployment for the Great Sling (units whose def `special`
 /// contains `deploy`). Deploying takes [`crate::systems::siege::DEPLOY_TICKS`]
 /// ticks during which the unit may neither move nor fire; undeploying is
@@ -370,18 +374,22 @@ fn delete_entity(
     entity: EntityId,
     events: &mut Vec<SimEvent>,
 ) -> bool {
-    let Some(existing) = world.entities.get(entity) else {
-        return false;
+    let (owner, def) = {
+        let Some(existing) = world.entities.get(entity) else {
+            return false;
+        };
+        if existing.owner != issuer {
+            return false;
+        }
+        (existing.owner, existing.def)
     };
-    if existing.owner != issuer {
-        return false;
-    }
     crate::systems::garrison::eject_before_death(world, entity);
     crate::systems::relic::drop_building_relics(world, entity);
     crate::apply_research::release_free_abbey_research(world, entity);
     if world.entities.remove(entity).is_none() {
         return false;
     }
+    world.dead_owners.push((entity, owner, def));
     events.push(SimEvent::Died { id: entity });
     true
 }

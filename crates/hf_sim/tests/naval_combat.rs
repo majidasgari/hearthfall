@@ -44,7 +44,9 @@ fn dealt(events: &[SimEvent], target: EntityId) -> i32 {
     events
         .iter()
         .filter_map(|event| match event {
-            SimEvent::Dealt { target: id, amount } if *id == target => Some(*amount),
+            SimEvent::Dealt {
+                target: id, amount, ..
+            } if *id == target => Some(*amount),
             _ => None,
         })
         .sum()

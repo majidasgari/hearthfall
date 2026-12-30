@@ -38,6 +38,7 @@ fn alerts_resolve_a_fatal_hit_from_the_pre_step_snapshot() {
     let stale_dealt = SimEvent::Dealt {
         target: stale,
         amount: 50,
+        by: ENEMY,
     };
     alerts.push_from_event(&stale_attacked, &world, ME);
     alerts.push_from_event(&stale_dealt, &world, ME);
@@ -52,6 +53,7 @@ fn alerts_resolve_a_fatal_hit_from_the_pre_step_snapshot() {
     let dealt = SimEvent::Dealt {
         target: own,
         amount: 50,
+        by: ENEMY,
     };
     alerts.push_from_event(&attacked, &world, ME);
     alerts.push_from_event(&dealt, &world, ME);

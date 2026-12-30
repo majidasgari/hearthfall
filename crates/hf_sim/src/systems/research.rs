@@ -88,7 +88,7 @@ fn complete(world: &mut World, owner: PlayerId, tech: DefId, events: &mut Vec<Si
 
 /// Records a normal technology and raises existing units' current HP by the
 /// amount their effective maximum grew.
-fn apply_normal(world: &mut World, owner: PlayerId, tech: DefId) {
+pub(crate) fn apply_normal(world: &mut World, owner: PlayerId, tech: DefId) {
     // Effective maxima before the technology enters `player.techs`.
     let mut before: Vec<(EntityId, DefId, i32)> = Vec::new();
     for entity in world.entities.iter() {

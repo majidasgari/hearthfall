@@ -197,7 +197,14 @@ fn run_tusker(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
         };
         if killed {
             crate::systems::garrison::eject_before_death(world, victim);
+            let owner_def = world
+                .entities
+                .get(victim)
+                .map(|entity| (entity.owner, entity.def));
             if world.entities.remove(victim).is_some() {
+                if let Some((owner, def)) = owner_def {
+                    world.dead_owners.push((victim, owner, def));
+                }
                 events.push(SimEvent::Died { id: victim });
             }
         }

@@ -213,7 +213,7 @@ fn sunmarch_bonuses_team_bonus_and_techs() {
     assert_eq!(hp_before - unit_hp(&c, levy), 21);
     assert!(combat_events.iter().any(|event| matches!(
         event,
-        SimEvent::Dealt { target, amount } if *target == levy && *amount == 21
+        SimEvent::Dealt { target, amount, .. } if *target == levy && *amount == 21
     )));
 
     // pilgrim_roads: chaplain speed 700 -> 770.

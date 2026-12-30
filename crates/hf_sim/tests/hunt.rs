@@ -236,6 +236,30 @@ fn tusker_contact_counts_forty_ticks_from_first_touch_and_resets() {
 }
 
 #[test]
+fn gather_retaliation_death_counts_a_unit_loss_in_stats() {
+    let mut world = World::new(60);
+    let tusker = spawn_animal(&mut world, "tusker", Tile { x: 10, y: 10 });
+    let settler = spawn_settler(&mut world, Tile { x: 11, y: 10 });
+    world
+        .entities
+        .get_mut(settler)
+        .expect("settler is alive")
+        .hp = 4;
+    let mut events = Vec::new();
+
+    world.step(
+        &[(PlayerId(0), gather_order(vec![settler], tusker))],
+        &mut events,
+    );
+    for _ in 0..39 {
+        world.step(&[], &mut events);
+    }
+    assert!(!world.entities.contains(settler));
+    assert!(events.contains(&SimEvent::Died { id: settler }));
+    assert_eq!(world.stats[0].losses, 1);
+}
+
+#[test]
 fn settler_vs_tusker_fight_kills_the_tusker_and_the_survivor_gathers_the_carcass() {
     let mut world = World::new(59);
     let tusker = spawn_animal(&mut world, "tusker", Tile { x: 10, y: 10 });

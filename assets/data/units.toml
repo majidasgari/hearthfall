@@ -1224,3 +1224,24 @@ special = ["splash"]
 sight = 6
 accuracy = 850
 carry = 10
+
+[[unit]]
+id = "monarch"
+name = "Monarch"
+era = 1
+cost = {}
+hp = 120
+attack = 0
+armor_melee = 1
+armor_pierce = 1
+range = 0
+min_range = 0
+reload_ms = 2000
+speed = 900
+line = "monarch"
+tags = ["monarch", "civilian"]
+bonuses = []
+special = []
+sight = 6
+accuracy = 1000
+carry = 0

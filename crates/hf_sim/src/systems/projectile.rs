@@ -9,15 +9,17 @@ use crate::event::SimEvent;
 use crate::systems::faction;
 use crate::world::World;
 
+#[path = "projectile_helpers.rs"]
+mod projectile_helpers;
 #[path = "projectile_naval.rs"]
 mod projectile_naval;
 
+use projectile_helpers::{apply_damage, within_pierce_line};
 use projectile_naval::{kind_for, trigger_powder_rafts};
 
 const TICKS_PER_SECOND_I32: i32 = TICKS_PER_SECOND as i32;
 const MIN_HIT_RADIUS: i32 = 250;
 const SCATTER_STEP: i32 = 300;
-const PIERCE_HALF_WIDTH: i64 = 300;
 
 /// The visual and mechanical kind of a projectile.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,7 +273,7 @@ fn resolve(world: &mut World, events: &mut Vec<SimEvent>, projectile: &Projectil
     };
     let ranged = projectile.kind != ProjectileKind::Boulder;
     let primary_damage = hit_damage(world, projectile, primary, ranged);
-    apply_damage(world, events, primary, primary_damage);
+    apply_damage(world, events, primary, primary_damage, projectile.owner);
     if faction::slows(world, projectile.built_from_def) {
         faction::apply_slow(world, primary);
     }
@@ -337,7 +339,7 @@ fn splash(
         .collect();
     for target in targets {
         let damage = hit_damage(world, projectile, target, ranged);
-        apply_damage(world, events, target, (damage / 2).max(1));
+        apply_damage(world, events, target, (damage / 2).max(1), projectile.owner);
         if faction::slows(world, projectile.built_from_def) {
             faction::apply_slow(world, target);
         }
@@ -361,36 +363,6 @@ fn pierce(
         .collect();
     for target in targets {
         let damage = hit_damage(world, projectile, target, ranged);
-        apply_damage(world, events, target, damage);
-    }
-}
-
-/// True when `point` lies within 300 units of the `from`-`to` segment.
-fn within_pierce_line(from: Pos, to: Pos, point: Pos) -> bool {
-    let (ax, ay) = (i128::from(from.x), i128::from(from.y));
-    let (bx, by) = (i128::from(to.x), i128::from(to.y));
-    let (px, py) = (i128::from(point.x), i128::from(point.y));
-    let (abx, aby) = (bx - ax, by - ay);
-    let (apx, apy) = (px - ax, py - ay);
-    let limit = i128::from(PIERCE_HALF_WIDTH) * i128::from(PIERCE_HALF_WIDTH);
-    let len2 = abx.saturating_mul(abx) + aby.saturating_mul(aby);
-    let dot = apx * abx + apy * aby;
-    let ap2 = apx.saturating_mul(apx) + apy.saturating_mul(apy);
-    if len2 == 0 || dot <= 0 {
-        return ap2 <= limit;
-    }
-    if dot >= len2 {
-        let bpx = px - bx;
-        let bpy = py - by;
-        return bpx.saturating_mul(bpx) + bpy.saturating_mul(bpy) <= limit;
-    }
-    let cross = apx * aby - apy * abx;
-    cross.saturating_mul(cross) <= limit.saturating_mul(len2)
-}
-
-fn apply_damage(world: &mut World, events: &mut Vec<SimEvent>, target: EntityId, amount: i32) {
-    if let Some(entity) = world.entities.get_mut(target) {
-        entity.hp = entity.hp.saturating_sub(amount);
-        events.push(SimEvent::Dealt { target, amount });
+        apply_damage(world, events, target, damage, projectile.owner);
     }
 }

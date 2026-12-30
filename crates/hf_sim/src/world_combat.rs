@@ -30,7 +30,7 @@ impl World {
     /// explicit attack commands can reach animals and nodes. Players on the
     /// same team are always allied for compatibility with team setup.
     pub fn hostile(&self, a: PlayerId, b: PlayerId) -> bool {
-        if a == b {
+        if a == b || self.treaty_ticks_left > 0 {
             return false;
         }
         if self.allied(a, b) {

@@ -18,7 +18,14 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
         crate::systems::garrison::eject_before_death(world, id);
         crate::systems::relic::drop_building_relics(world, id);
         crate::apply_research::release_free_abbey_research(world, id);
+        let owner = world
+            .entities
+            .get(id)
+            .map(|entity| (entity.owner, entity.def));
         if world.entities.remove(id).is_some() {
+            if let Some((owner, def)) = owner {
+                world.dead_owners.push((id, owner, def));
+            }
             events.push(SimEvent::Died { id });
         }
     }

@@ -64,7 +64,7 @@ fn default_factions_load_in_expected_order() {
             fields[0], fields[1], fields[2], fields[3], fields[4], fields[5],
         );
         let def = faction(&data, key);
-        assert_eq!(usize::from(def.def_id.0), 151 + index);
+        assert_eq!(usize::from(def.def_id.0), 152 + index);
         assert_eq!(def.key, key);
         assert_eq!(def.name, name);
         assert_eq!(Some(def.unit), data.unit_key(unit));
@@ -134,7 +134,7 @@ fn empty_factions_string_parses_to_zero_factions() {
     let data = load_from_str(UNITS, BUILDINGS, RESOURCES, TECHS, "").unwrap();
     assert_eq!(data.faction_count(), 0);
     assert_eq!(data.factions().count(), 0);
-    assert_eq!(data.defs.len(), 151);
+    assert_eq!(data.defs.len(), 152);
 }
 
 #[test]

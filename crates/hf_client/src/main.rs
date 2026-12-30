@@ -174,7 +174,7 @@ async fn amain(cli: Cli) {
         if let Some(app) = app.as_mut() {
             net_ui::handle_chat_input(app, &mut chat_input, &mut chat_focused);
             // A screenshot must not depend on where the X server happens to leave the pointer.
-            if screenshot.is_none() && !sprite_demo && !chat_focused {
+            if app.postgame.is_none() && screenshot.is_none() && !sprite_demo && !chat_focused {
                 app.handle_input(vp);
             }
             if frame == 0
@@ -190,8 +190,10 @@ async fn amain(cli: Cli) {
             let ticks = app.clock.advance(dt_ms);
             app.view.anim_ms = app.view.anim_ms.wrapping_add(dt_ms);
             events.clear();
-            for _ in 0..ticks {
-                app.sim_tick(&mut events);
+            if app.postgame.is_none() {
+                for _ in 0..ticks {
+                    app.sim_tick(&mut events);
+                }
             }
             app.positions.set_alpha(app.clock.interp_alpha());
 
@@ -210,7 +212,9 @@ async fn amain(cli: Cli) {
                 }
             }
 
-            if let Some((atlas, data)) = &sprite_sheet {
+            if let Some(data) = app.postgame.as_ref() {
+                data.draw(Some(mouse_position()));
+            } else if let Some((atlas, data)) = &sprite_sheet {
                 sheet::draw_sprites(atlas, data, vp);
             } else {
                 terrain::draw_world(&app.map, &app.camera, vp, app.hover, app.selected);

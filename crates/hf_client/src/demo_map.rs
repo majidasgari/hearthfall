@@ -21,6 +21,7 @@ pub enum Demo {
     Support,
     Factions,
     Maps,
+    Postgame,
 }
 
 impl Demo {
@@ -41,6 +42,7 @@ impl Demo {
             "support" => Self::Support,
             "factions" => Self::Factions,
             "maps" => Self::Maps,
+            "postgame" => Self::Postgame,
             _ => Self::Terrain,
         }
     }
@@ -61,7 +63,7 @@ pub fn demo_map(demo: Demo) -> Map {
         Demo::Naval => crate::app_naval::naval_map(),
         Demo::Support => crate::app_support::support_map(),
         Demo::Factions => crate::app_faction::faction_map(),
-        Demo::Maps => Map::new(40, 40, Terrain::Grass),
+        Demo::Maps | Demo::Postgame => Map::new(40, 40, Terrain::Grass),
     }
 }
 

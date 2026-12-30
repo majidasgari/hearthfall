@@ -211,7 +211,7 @@ mod tests {
     fn new_builds_a_world_with_the_same_seed_checksum() {
         assert_eq!(Game::new(7).checksum(), Game::new(7).checksum());
         assert_ne!(Game::new(1).checksum(), Game::new(2).checksum());
-        assert_eq!(Game::new(7).world.data.unit_count(), 54);
+        assert_eq!(Game::new(7).world.data.unit_count(), 55);
         assert_eq!(Game::new(7).tick(), 0);
         assert!(Game::new(7).ais.is_empty());
     }

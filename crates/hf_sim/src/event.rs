@@ -3,6 +3,8 @@
 //! Events are outputs only and are never stored in `World`.
 
 use hf_core::{DefId, EntityId, PlayerId, Pos};
+
+use crate::match_state::VictoryCondition;
 use serde::{Deserialize, Serialize};
 
 /// Something that happened during a tick.
@@ -12,10 +14,12 @@ pub enum SimEvent {
         target: EntityId,
         by: EntityId,
     },
-    /// Damage dealt to `target` (melee, splash or a projectile hit).
+    /// Damage dealt to `target` (melee, splash or a projectile hit); `by` is
+    /// the attacker's owning `PlayerId`.
     Dealt {
         target: EntityId,
         amount: i32,
+        by: PlayerId,
     },
     /// A projectile was launched; `kind` is [`crate::ProjectileKind`] as a u8.
     ProjectileFired {
@@ -54,6 +58,21 @@ pub enum SimEvent {
         res: hf_core::Resource,
         amount: i64,
     },
+    /// Resources deposited at a drop-off (phase 19 statistics).
+    Deposited {
+        player: PlayerId,
+        res: hf_core::Resource,
+        amount: i64,
+    },
+    /// The match ended (phase 19).
+    Victory {
+        winner: Option<PlayerId>,
+        condition: VictoryCondition,
+    },
+    /// A player was eliminated (phase 19).
+    Eliminated {
+        player: PlayerId,
+    },
 }
 
 #[cfg(test)]
@@ -72,7 +91,11 @@ mod tests {
         };
         let events = [
             SimEvent::Attacked { target, by },
-            SimEvent::Dealt { target, amount: 7 },
+            SimEvent::Dealt {
+                target,
+                amount: 7,
+                by: PlayerId(0),
+            },
             SimEvent::ProjectileFired {
                 from: Pos::new(10, 20),
                 to: Pos::new(100, 200),
@@ -98,6 +121,18 @@ mod tests {
                 to: PlayerId(2),
                 res: hf_core::Resource::Gold,
                 amount: 500,
+            },
+            SimEvent::Deposited {
+                player: PlayerId(1),
+                res: hf_core::Resource::Food,
+                amount: 1000,
+            },
+            SimEvent::Victory {
+                winner: Some(PlayerId(0)),
+                condition: VictoryCondition::Conquest,
+            },
+            SimEvent::Eliminated {
+                player: PlayerId(2),
             },
         ];
         for event in &events {

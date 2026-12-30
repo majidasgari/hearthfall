@@ -4,6 +4,7 @@
 use hf_core::{EntityId, PlayerId, Pos, Resource};
 
 use crate::entity::{GatherPhase, Route};
+use crate::event::SimEvent;
 use crate::world::World;
 
 /// Chebyshev tile radius searched for a replacement node of the same key.
@@ -31,6 +32,21 @@ pub(super) fn target_info(world: &World, target: EntityId) -> Option<TargetInfo>
         rate: i64::from(def.rate_per_tick),
         live: resource.animal,
     })
+}
+
+/// Removes `id` after recording its owner and definition in `dead_owners`.
+pub(super) fn remove_recording_dead_owner(world: &mut World, id: EntityId) -> bool {
+    let owner_def = world
+        .entities
+        .get(id)
+        .map(|entity| (entity.owner, entity.def));
+    if world.entities.remove(id).is_none() {
+        return false;
+    }
+    if let Some((owner, def)) = owner_def {
+        world.dead_owners.push((id, owner, def));
+    }
+    true
 }
 
 /// Turns an animal into a stationary carcass: zero hp, no longer an animal and
@@ -153,4 +169,30 @@ fn footprint_dist_sq(pos: Pos, building_pos: Pos, w: u8, h: u8) -> i64 {
     let dx = (x0 - px).max(0).max(px - x1);
     let dy = (y0 - py).max(0).max(py - y1);
     dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+}
+
+/// Credits `carrying` (times the owner's harvest bonus) at a drop-off and emits
+/// `Deposited`; returns the credited amount.
+pub(crate) fn deposit(
+    world: &mut World,
+    owner: PlayerId,
+    res: Resource,
+    carrying: i64,
+    events: &mut Vec<SimEvent>,
+) -> i64 {
+    let deposited = {
+        let mut deposited = carrying;
+        if let Some(player) = world.players.get_mut(owner.index()) {
+            let bonus = i64::from(player.harvest_bonus_permille);
+            deposited = carrying * bonus / 1000;
+            player.resources[res.index()] += deposited;
+        }
+        deposited
+    };
+    events.push(SimEvent::Deposited {
+        player: owner,
+        res,
+        amount: deposited,
+    });
+    deposited
 }

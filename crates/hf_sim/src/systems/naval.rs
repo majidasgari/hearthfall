@@ -5,6 +5,7 @@
 use hf_core::{DefId, EntityId, PlayerId, Pos, Resource};
 use hf_data::Stat;
 
+use super::gather::deposit;
 use crate::entity::{GatherPhase, Order, ResourceState, Route, UnitState};
 use crate::event::SimEvent;
 use crate::world::World;
@@ -67,7 +68,7 @@ fn process_unit(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
     if phase == GatherPhase::ToDropoff {
         // A final full load may be delivered after its node was removed.
         let node_pos = target_info(world, context.target).map(|target| target.pos);
-        deliver(world, id, &context, node_pos);
+        deliver(world, id, &context, node_pos, events);
         return;
     }
     let Some(target) = target_info(world, context.target) else {
@@ -196,7 +197,13 @@ fn work(
     }
 }
 
-fn deliver(world: &mut World, id: EntityId, context: &Context, node_pos: Option<Pos>) {
+fn deliver(
+    world: &mut World,
+    id: EntityId,
+    context: &Context,
+    node_pos: Option<Pos>,
+    events: &mut Vec<SimEvent>,
+) {
     let Some((carrying, res)) = gather_load(world, id) else {
         return;
     };
@@ -212,10 +219,7 @@ fn deliver(world: &mut World, id: EntityId, context: &Context, node_pos: Option<
         return;
     };
     if dist_sq <= DROP_REACH_SQ {
-        if let Some(player) = world.players.get_mut(context.owner.index()) {
-            let bonus = i64::from(player.harvest_bonus_permille);
-            player.resources[res.index()] += carrying * bonus / 1000;
-        }
+        deposit(world, context.owner, res, carrying, events);
         match node_pos {
             Some(pos) => {
                 set_destination(world, id, pos, true);

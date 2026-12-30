@@ -7,20 +7,19 @@
 use hf_core::{DefId, EntityId, PlayerId, Pos, Resource};
 use hf_data::Stat;
 
+use super::contact;
 use crate::entity::{GatherPhase, Order, ResourceState, Route, UnitState};
 use crate::event::SimEvent;
 use crate::world::World;
 
-use super::contact;
-
 #[path = "gather_helpers.rs"]
 mod helpers;
 
+pub(crate) use helpers::deposit;
 use helpers::{
     TargetInfo, kill_animal, nearest_dropoff, nearest_same_node, pay_field_reseed, start_dropoff,
     target_info,
 };
-
 /// Maximum resource carried before a trip to a drop-off, in thousandths.
 pub const CARRY_CAP: i64 = 10_000;
 /// Position units beyond a drop-off footprint at which a unit can deposit.
@@ -56,7 +55,6 @@ pub fn run(world: &mut World, events: &mut Vec<SimEvent>) {
         process_unit(world, id, events);
     }
 }
-
 /// The unit fields one gather tick needs, snapshotted before any mutation.
 struct Context {
     unit_def: DefId,
@@ -118,7 +116,7 @@ fn process_unit(world: &mut World, id: EntityId, events: &mut Vec<SimEvent>) {
             approach_node(world, id, context.pos, target.pos);
         }
         GatherPhase::Working => work(world, id, &context, &target, events),
-        GatherPhase::ToDropoff => deliver(world, id, &context, target.pos),
+        GatherPhase::ToDropoff => deliver(world, id, &context, target.pos, events),
     }
 }
 
@@ -190,17 +188,17 @@ fn fight_tusker(
         if target_died {
             kill_animal(world, context.target);
         }
-        let mut unit_died = false;
-        if let Some(entity) = world.entities.get_mut(id) {
+        let unit_died = world.entities.get_mut(id).is_some_and(|entity| {
             entity.hp -= TUSKER_DAMAGE;
-            unit_died = entity.hp <= 0;
-        }
+            entity.hp <= 0
+        });
         if target_died {
             events.push(SimEvent::Died { id: context.target });
         }
         if unit_died {
-            events.push(SimEvent::Died { id });
-            world.entities.remove(id);
+            if helpers::remove_recording_dead_owner(world, id) {
+                events.push(SimEvent::Died { id });
+            }
             return false;
         }
     }
@@ -304,7 +302,13 @@ fn work(
 }
 
 /// `ToDropoff`: walk to the nearest accepting drop-off and deposit within reach.
-fn deliver(world: &mut World, id: EntityId, context: &Context, node_pos: Pos) {
+fn deliver(
+    world: &mut World,
+    id: EntityId,
+    context: &Context,
+    node_pos: Pos,
+    events: &mut Vec<SimEvent>,
+) {
     let Some((carrying, res)) = gather_load(world, id) else {
         return;
     };
@@ -316,10 +320,7 @@ fn deliver(world: &mut World, id: EntityId, context: &Context, node_pos: Pos) {
         return;
     };
     if dist_sq <= DROP_REACH_SQ {
-        if let Some(player) = world.players.get_mut(context.owner.index()) {
-            let bonus = i64::from(player.harvest_bonus_permille);
-            player.resources[res.index()] += carrying * bonus / 1000;
-        }
+        deposit(world, context.owner, res, carrying, events);
         set_destination(world, id, node_pos, true);
         if let Some(gather) = unit_mut(world, id).and_then(|unit| unit.gather.as_mut()) {
             gather.carrying = 0;

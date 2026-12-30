@@ -218,7 +218,11 @@ mod tests {
     }
 
     fn dealt(target: EntityId, amount: i32) -> SimEvent {
-        SimEvent::Dealt { target, amount }
+        SimEvent::Dealt {
+            target,
+            amount,
+            by: ENEMY,
+        }
     }
 
     #[test]

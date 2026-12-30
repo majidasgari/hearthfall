@@ -137,7 +137,7 @@ fn war_beast_splash_damages_nearby_enemies_only() {
     assert_eq!(attacked, vec![primary]);
     for victim in [near_a, near_b] {
         assert!(events.iter().any(|event| {
-            matches!(event, SimEvent::Dealt { target, amount }
+            matches!(event, SimEvent::Dealt { target, amount, .. }
                 if *target == victim && *amount == 7)
         }));
     }

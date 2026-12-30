@@ -1,11 +1,8 @@
 //! The complete simulation world: tick, RNG, entities, players, map and data.
 
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
-
 use hf_core::consts::PLAYER_MAX;
 use hf_core::{DefId, EntityId, Pcg32, PlayerId, Pos, Tile};
-use hf_data::{BuildingDef, GameData, Stat, load_default};
+use hf_data::{GameData, Stat};
 use serde::{Deserialize, Serialize};
 
 use crate::apply;
@@ -14,6 +11,7 @@ use crate::command::{Command, Relation};
 use crate::entity::{BuildingState, ResourceState, UnitState};
 use crate::event::SimEvent;
 use crate::map::{Map, Terrain};
+use crate::match_state::{GameState, MatchSettings, PlayerStats, VictoryState};
 use crate::path::flowfield::FlowField;
 use crate::path::queue::PathQueue;
 use crate::path::{MoveLayer, PassGrid};
@@ -22,6 +20,9 @@ use crate::store::EntityStore;
 use crate::systems;
 use crate::systems::market::MarketState;
 use crate::systems::projectile::Projectile;
+
+pub use crate::world_default::building_footprint;
+pub(crate) use crate::world_default::building_origin;
 
 /// Fixed PCG32 stream used by every world.
 const WORLD_STREAM: u64 = 0x4846_4641_4c4c;
@@ -52,13 +53,31 @@ pub struct World {
     pub market: MarketState,
     /// Symmetric pairwise diplomacy matrix between the eight player slots.
     pub diplomacy: [[Relation; 8]; 8],
+    /// Victory condition bookkeeping (phase 19).
+    pub victory: VictoryState,
+    /// Running or ended (phase 19).
+    pub state: GameState,
+    /// Lobby options used for this match (phase 19).
+    pub settings: MatchSettings,
+    /// Per-player score statistics (phase 19).
+    pub stats: [PlayerStats; 8],
+    /// Ticks remaining in the opening non-aggression treaty.
+    pub treaty_ticks_left: u32,
+    /// Monarch entity per player in Crown mode.
+    pub crown_unit: [Option<EntityId>; 8],
+    /// Owners of entities removed this tick, for event-only statistics.
+    #[serde(skip)]
+    pub dead_owners: Vec<(EntityId, PlayerId, DefId)>,
+    /// Player slots that have ever spawned a unit or building this match.
+    #[serde(default)]
+    pub participants: [bool; 8],
 }
 
 impl World {
     /// Creates an empty world with a seeded RNG, eight players and the
     /// embedded default definitions.
     pub fn new(seed: u64) -> Self {
-        Self::new_with(seed, default_data())
+        Self::new_with(seed, crate::world_default::default_data())
     }
 
     /// Creates an empty world with the given definitions.
@@ -79,10 +98,17 @@ impl World {
             last_pos: Vec::new(),
             sep_grid: Vec::new(),
             market: MarketState::default(),
-            diplomacy: default_diplomacy(),
+            diplomacy: crate::world_default::default_diplomacy(),
+            victory: VictoryState::standard(),
+            state: GameState::Running,
+            settings: MatchSettings::default(),
+            stats: std::array::from_fn(|_| PlayerStats::default()),
+            treaty_ticks_left: 0,
+            crown_unit: [None; 8],
+            dead_owners: Vec::new(),
+            participants: [false; 8],
         }
     }
-
     /// Spawns a unit of `def` owned by `owner` at `pos`.
     ///
     /// Returns `None` unless `def` names a unit definition in `self.data`.
@@ -92,6 +118,9 @@ impl World {
             self.unit_stat(owner, unit, Stat::Hp)
         };
         let id = self.entities.insert(def, owner, pos, hp);
+        if owner.is_player() {
+            self.participants[owner.index()] = true;
+        }
         if let Some(entity) = self.entities.get_mut(id) {
             let mut unit = UnitState::idle();
             unit.dest = pos;
@@ -100,7 +129,6 @@ impl World {
         }
         Some(id)
     }
-
     /// Spawns a resource node (or animal) of `node` on `tile`.
     ///
     /// Returns `None` unless `node` names a node definition and `tile` is on the
@@ -137,7 +165,6 @@ impl World {
         }
         Some(id)
     }
-
     /// Spawns a finished building of `def` owned by `owner` with its footprint's
     /// top-left tile at `tile`.
     ///
@@ -171,6 +198,9 @@ impl World {
             i32::from(tile.y) * 1000 + i32::from(h) * 500,
         );
         let id = self.entities.insert(def, owner, pos, hp);
+        if owner.is_player() {
+            self.participants[owner.index()] = true;
+        }
         if let Some(entity) = self.entities.get_mut(id) {
             entity.building = Some(BuildingState::complete());
             entity.resource = if is_field {
@@ -194,6 +224,8 @@ impl World {
     /// Applies one tick's commands in order, runs the systems and advances the
     /// tick counter.
     pub fn step(&mut self, cmds: &[(PlayerId, Command)], events: &mut Vec<SimEvent>) {
+        let event_start = events.len();
+        self.dead_owners.clear();
         for (issuer, cmd) in cmds {
             apply::apply_command(self, *issuer, cmd, events);
         }
@@ -217,6 +249,13 @@ impl World {
         systems::combat::run(self, events);
         systems::projectile::run(self, events);
         systems::death::run(self, events);
+        systems::stats::run(self, &events[event_start..]);
+        if self.treaty_ticks_left > 0 {
+            self.treaty_ticks_left -= 1;
+        }
+        if let Some(event) = systems::victory::run(self) {
+            events.push(event);
+        }
         self.snapshot_positions();
         if self
             .tick
@@ -337,57 +376,6 @@ impl World {
         }
         grid
     }
-}
-
-/// Inclusive `(top_left, bottom_right)` tile footprint of `def` placed with its
-/// top-left tile at `tile`.
-pub fn building_footprint(def: &BuildingDef, tile: Tile) -> (Tile, Tile) {
-    let last_x = tile.x.saturating_add(u16::from(def.w).saturating_sub(1));
-    let last_y = tile.y.saturating_add(u16::from(def.h).saturating_sub(1));
-    (
-        tile,
-        Tile {
-            x: last_x,
-            y: last_y,
-        },
-    )
-}
-
-/// Top-left tile of a building whose centre position is `pos`, or `None` when
-/// the position does not decode to a tile coordinate.
-pub(crate) fn building_origin(def: &BuildingDef, pos: Pos) -> Option<Tile> {
-    let x = (i64::from(pos.x) - i64::from(def.w) * 500).div_euclid(1000);
-    let y = (i64::from(pos.y) - i64::from(def.h) * 500).div_euclid(1000);
-    Some(Tile {
-        x: u16::try_from(x).ok()?,
-        y: u16::try_from(y).ok()?,
-    })
-}
-
-/// Default diplomacy: every player hostile to every other, allied with itself.
-fn default_diplomacy() -> [[Relation; 8]; 8] {
-    let mut matrix = [[Relation::Enemy; 8]; 8];
-    for (index, row) in matrix.iter_mut().enumerate() {
-        row[index] = Relation::Ally;
-    }
-    matrix
-}
-
-/// The embedded default definitions, loaded once and cloned per world.
-fn default_data() -> GameData {
-    static EMBEDDED: OnceLock<GameData> = OnceLock::new();
-    EMBEDDED
-        .get_or_init(|| {
-            load_default().unwrap_or_else(|_| GameData {
-                defs: Vec::new(),
-                unit_ids: BTreeMap::new(),
-                building_ids: BTreeMap::new(),
-                node_ids: BTreeMap::new(),
-                tech_ids: BTreeMap::new(),
-                faction_ids: BTreeMap::new(),
-            })
-        })
-        .clone()
 }
 
 #[cfg(test)]

@@ -53,9 +53,9 @@ fn default_data_has_expected_counts() {
     let data = load();
     assert_eq!(
         (data.unit_count(), data.building_count(), data.node_count()),
-        (54, 25, 12)
+        (55, 25, 12)
     );
-    assert_eq!(data.units().count(), 54);
+    assert_eq!(data.units().count(), 55);
     assert_eq!(data.buildings().count(), 25);
     assert_eq!(data.nodes().count(), 12);
     assert_eq!((data.tech_count(), data.techs().count()), (60, 60));
@@ -64,7 +64,7 @@ fn default_data_has_expected_counts() {
 #[test]
 fn def_ids_follow_file_order() {
     let data = load();
-    assert_eq!(data.defs.len(), 159);
+    assert_eq!(data.defs.len(), 160);
     for (index, def) in data.defs.iter().enumerate() {
         let id = match def {
             Def::Unit(unit) => unit.def_id,
@@ -75,15 +75,15 @@ fn def_ids_follow_file_order() {
         };
         assert_eq!(usize::from(id.0), index);
     }
-    assert!(data.unit_key("settler").unwrap().0 < 54);
+    assert!(data.unit_key("settler").unwrap().0 < 55);
     assert_eq!(data.unit_key("ember_cannoneer_4").unwrap().0, 53);
-    assert_eq!(data.building_key("hall").unwrap().0, 54);
-    assert_eq!(data.building_key("keep").unwrap().0, 76);
-    assert_eq!(data.node_key("berry_bush").unwrap().0, 79);
-    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 91);
-    assert_eq!(data.tech_key("era_4").unwrap().0, 134);
-    assert_eq!(data.faction_key("aldermere").unwrap().0, 151);
-    assert_eq!(data.faction_key("ashfeld").unwrap().0, 158);
+    assert_eq!(data.building_key("hall").unwrap().0, 55);
+    assert_eq!(data.building_key("keep").unwrap().0, 77);
+    assert_eq!(data.node_key("berry_bush").unwrap().0, 80);
+    assert_eq!(data.tech_key("shoulder_packs").unwrap().0, 92);
+    assert_eq!(data.tech_key("era_4").unwrap().0, 135);
+    assert_eq!(data.faction_key("aldermere").unwrap().0, 152);
+    assert_eq!(data.faction_key("ashfeld").unwrap().0, 159);
 }
 #[test]
 fn spec_spot_checks() {
